@@ -64,6 +64,12 @@ public class MainActivity extends Activity {
             + "+(h?h.outerHTML:'no h1').slice(0,1500)+'\\n'+up(e,w?1500:4000)"
             + "+(w?'\\n'+up(document.querySelector('a[href*=\"/Offers/Singles\"]'),800):'')})()";
 
+    /** Brings the wants list's "Sellers with the Most Cards" table to the top, below Cardmarket's fixed header. */
+    private static final String TO_SELLERS =
+            "(function(){var h=[].filter.call(document.querySelectorAll('h1,h2,h3,h4,h5'),"
+            + "function(e){return /sellers with the most/i.test(e.textContent)&&e.getClientRects().length})[0];"
+            + "if(h)window.scrollTo(0,h.getBoundingClientRect().top+window.pageYOffset-150)})()";
+
     private static final int SAVE_BACKUP = 1;
     private static final int OPEN_BACKUP = 2;
 
@@ -75,6 +81,9 @@ public class MainActivity extends Activity {
     private Button back;
     private Button forward;
     private Button reload;
+    private Button thisList;
+    private String listUrl;
+    private boolean toSellers;
     private String lastUrl = MARKET;
     private boolean loading;
     private boolean failed;
@@ -160,12 +169,21 @@ public class MainActivity extends Activity {
             else if (failed || market.getUrl() == null) market.loadUrl(lastUrl);
             else market.reload();
         });
-        Button wants = tab("Wants lists");
+        listUrl = getPreferences(MODE_PRIVATE).getString("list", null);
+        thisList = tab("This list");
+        thisList.setContentDescription("Back to this wants list's sellers");
+        thisList.setOnClickListener(v -> {
+            toSellers = true;
+            market.loadUrl(listUrl);
+        });
+        Button wants = tab("All lists");
+        wants.setContentDescription("All wants lists");
         wants.setOnClickListener(v -> market.loadUrl(MARKET));
         for (Button b : new Button[] {back, forward, reload}) {
             bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
-        bar.addView(wants, new LinearLayout.LayoutParams(0, dp(48), 2f));
+        bar.addView(thisList, new LinearLayout.LayoutParams(0, dp(48), 1.9f));
+        bar.addView(wants, new LinearLayout.LayoutParams(0, dp(48), 1.7f));
         browserState();
         return bar;
     }
@@ -185,6 +203,8 @@ public class MainActivity extends Activity {
         back.setAlpha(b ? 1f : 0.4f);
         forward.setEnabled(f);
         forward.setAlpha(f ? 1f : 0.4f);
+        thisList.setEnabled(listUrl != null);
+        thisList.setAlpha(listUrl != null ? 1f : 0.4f);
         reload.setText(loading ? "\u2715" : "\u21BB");
         reload.setContentDescription(loading ? "Stop" : "Refresh");
     }
@@ -434,11 +454,17 @@ public class MainActivity extends Activity {
             public void onPageFinished(WebView view, String url) {
                 loading = false;
                 retries = 0;
+                if (!failed) rememberList(url);
                 browserState();
                 if (failed) {
+                    toSellers = false;
                     clearTools();
                     status.setText("That page didn’t load. Tap refresh to try again.");
                     return;
+                }
+                if (toSellers) {
+                    toSellers = false;
+                    view.postDelayed(() -> view.evaluateJavascript(TO_SELLERS, null), 300);
                 }
                 view.postDelayed(() -> {
                     if (!loading && view == market) collect();
@@ -480,6 +506,14 @@ public class MainActivity extends Activity {
             planner.evaluateJavascript("window.plannerCollect(" + json + ")",
                     value -> report(url, wizard, object(found), object(unquote(value))));
         });
+    }
+
+    private void rememberList(String url) {
+        Uri u = Uri.parse(url);
+        String path = u.getPath();
+        if (!isMarket(u) || path == null || !path.matches("(?i).*/wants/\\d+/?")) return;
+        listUrl = url;
+        getPreferences(MODE_PRIVATE).edit().putString("list", url).apply();
     }
 
     private void sendWants(String mode) {
