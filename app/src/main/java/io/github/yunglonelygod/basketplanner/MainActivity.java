@@ -419,7 +419,13 @@ public class MainActivity extends Activity {
         market.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
-                if (!request.isForMainFrame() || isMarket(request.getUrl())) return false;
+                if (!request.isForMainFrame()) return false;
+                if (isMarket(request.getUrl())) {
+                    String sorted = cheapestFirst(request.getUrl());
+                    if (sorted == null || request.isRedirect()) return false;
+                    view.loadUrl(sorted);
+                    return true;
+                }
                 openOutside(request.getUrl());
                 return true;
             }
@@ -506,6 +512,14 @@ public class MainActivity extends Activity {
             planner.evaluateJavascript("window.plannerCollect(" + json + ")",
                     value -> report(url, wizard, object(found), object(unquote(value))));
         });
+    }
+
+    /** The blue number beside a seller opens their list in Cardmarket's own order; ask for cheapest first instead. */
+    private static String cheapestFirst(Uri url) {
+        String path = url.getPath();
+        if (path == null || !path.contains("/Offers/Singles") || url.getQueryParameter("idWantslist") == null
+                || url.getQueryParameter("sortBy") != null) return null;
+        return url.buildUpon().appendQueryParameter("sortBy", "price_asc").build().toString();
     }
 
     private void rememberList(String url) {
