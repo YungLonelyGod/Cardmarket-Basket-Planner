@@ -6,7 +6,7 @@ Unofficial, and not connected with Cardmarket.
 
 ## Install
 
-Open the latest release on your phone, download `basket-planner.apk` and open it. Later versions install over the top and keep your saved lists.
+Open the latest release on your phone, download `basket-planner.apk` and open it. Later versions install over the top and keep your saved lists, so there is no need to uninstall first. If you do uninstall, tick "Keep app data", or use **Save a backup** in the Sellers section.
 
 ## Use
 

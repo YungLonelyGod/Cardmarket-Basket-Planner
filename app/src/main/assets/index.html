@@ -92,6 +92,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <div class="row" style="margin-top:12px"><button id="pick" class="web">Choose screenshots</button><button id="man">Add seller by hand</button><button id="demo">Load made-up sellers</button></div>
  <div class="row" style="margin-top:12px"><button id="rmall">Remove all sellers</button><button id="again">Start again</button></div>
  <p class="note" style="margin-top:8px">Start again clears your sellers and your wants list. Your rules and postage rates stay.</p>
+ <div class="row inapp" style="margin-top:12px" hidden><button id="bk">Save a backup</button><button id="rs">Restore a backup</button></div>
  <form id="mf" hidden style="margin-top:14px" class="row"><label for="mn">Seller name<input id="mn" required></label><button class="main">Add seller</button></form>
  <p id="st" role="status"></p><div id="sellers"></div></div></section>
 <section class="band"><div class="in"><h2>Who has what</h2><p class="note">Cheapest copy of each card at each seller, before postage and VAT. Orange cells are the ones in the plan above.</p><div class="scroll"><table id="cov"></table></div></div></section>
@@ -216,16 +217,18 @@ const table=c=>S.tbl[c]?.rows||RT[c]||GUESS,rates=c=>table(c).map(r=>[Math.round
 const mk=(name,country,items=[],x={})=>({name,country:country||'',pro:true,fix:null,off:false,at:Date.now(),items,...x});
 let S;
 const I=(card,price,foil=false,qty=1,cond='NM',lang='en')=>({card,price,qty,cond,lang,foil});
-const start=()=>({v:1,wants:['Beza, the Bounding Spring','Blessed Sanctuary','Eldrazi Confluence','Panharmonicon','Stonehorn Dignitary','Sunblast Angel'].map(n=>'1 '+n).join('\n'),
- sellers:[mk('Mazvigosl','ES',[['Beza, the Bounding Spring',8.58],['Beza, the Bounding Spring',11.17],['Blessed Sanctuary',5.13],['Blessed Sanctuary',3.67],['Eldrazi Confluence',17.2],['Panharmonicon',7.72],['Panharmonicon',6.86],['Panharmonicon',7.72],['Stonehorn Dignitary',1.69],['Stonehorn Dignitary',1.25],['Sunblast Angel',1.3],['Sunblast Angel',.65],['Sunblast Angel',.82],['Sunblast Angel',1.69]].map(a=>I(...a)),{at:Date.UTC(2026,11,23,21,18)}),
- mk('LastDraw','DE'),mk('FKTRD','DE'),mk('Galactus-Roma','IT'),mk('MagicBarcelona','ES'),mk('Games-Island','DE')],
+const start=()=>({v:1,wants:'',sellers:[],
  o:{hassle:1,maxk:10,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
-try{S=JSON.parse(localStorage.getItem('cmplan'))}catch{}if(!S||S.v!==1){S=null;S=start()}
+const APP=window.AndroidApp;
+const stored=t=>{try{const d=JSON.parse(t);return d&&d.v===1&&Array.isArray(d.sellers)&&typeof d.wants==='string'?d:null}catch{return null}};
+// the Android app also keeps its own copy, outside the browser's storage
+try{S=APP?.load&&stored(APP.load())||stored(localStorage.getItem('cmplan'))}catch{}if(!S||S.v!==1){S=null;S=start()}
 if(!S.tbl){S.tbl={};S.o.fx=.8622;S.o.fee??=1;if(+S.o.trk===25)S.o.trk=21.5;delete S.rates;S.sellers.forEach(s=>{s.fix=null;for(const k of['post','tracked','kpost','ktracked'])delete s[k]})}
 if(!S.wiz){S.wiz=[];if(+S.o.maxk===5)S.o.maxk=10}
-const APP=window.AndroidApp;
 let R,plan,force=null,extra=[],undoS=null,tt;
-const save=()=>{try{localStorage.setItem('cmplan',JSON.stringify(S))}catch{}};
+let sv;const flush=()=>{clearTimeout(sv);sv=0;APP.save(JSON.stringify(S))};
+const save=()=>{try{localStorage.setItem('cmplan',JSON.stringify(S))}catch{}if(APP?.save&&!sv)sv=setTimeout(flush,300)};
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&sv)flush()});
 const wants=()=>{const m=new Map();for(const l of S.wants.split('\n')){const x=l.trim().match(/^(?:(\d+)\s*x?\s+)?(.+)$/i);if(!x)continue;const n=x[2].trim(),k=norm(n);if(!k)continue;const q=Math.max(1,+(x[1]||1));m.has(k)?m.get(k).qty+=q:m.set(k,{name:n,qty:q})}return[...m.values()]};
 const active=()=>S.sellers.filter(s=>!s.off&&s.items.length);
 const names=set=>set.map(i=>active()[i].name);
@@ -303,7 +306,7 @@ $('man').onclick=()=>{$('mf').hidden=!$('mf').hidden};
 $('mf').onsubmit=e=>{e.preventDefault();const n=$('mn').value.trim();if(n&&!S.sellers.some(s=>s.name.toLowerCase()===n.toLowerCase()))S.sellers.unshift(mk(n,''));$('mn').value='';draw(true);const d=document.querySelector('#sellers details');if(d)d.open=true};
 $('rmall').onclick=()=>{hold('All sellers removed',20000);S.sellers=[];S.wiz=[];force=null;$('st').textContent='';draw(true)};
 $('again').onclick=()=>{hold('Sellers and wants list cleared',20000);S.sellers=[];S.wants='';S.wiz=[];S.wl='';force=null;$('st').textContent='';fill();draw(true)};
-$('demo').onclick=()=>{if(S.sellers.some(s=>s.demo)){hold('Made-up sellers removed');S.sellers=S.sellers.filter(s=>!s.demo);draw(true);return}hold('Three made-up sellers added');const w=wants();[['Example A','DE',.82],['Example B','DE',.9],['Example C','IT',.75]].forEach(([n,c,f],x)=>{S.sellers=S.sellers.filter(s=>s.name!==n);S.sellers.push(mk(n,c,w.filter((_,i)=>(i+x)%3).map((q,i)=>I(q.name,Math.round((2+((i*7+x*5)%11))*f*100)/100,false,4)),{demo:true}))});draw(true)};
+$('demo').onclick=()=>{if(!S.wants.trim()&&!S.sellers.length){S.wants=['Panharmonicon','Sunblast Angel','Blessed Sanctuary','Stonehorn Dignitary','Eldrazi Confluence','Beza, the Bounding Spring'].map(n=>'1 '+n).join('\n');fill()}if(S.sellers.some(s=>s.demo)){hold('Made-up sellers removed');S.sellers=S.sellers.filter(s=>!s.demo);draw(true);return}hold('Three made-up sellers added');const w=wants();[['Example A','DE',.82],['Example B','DE',.9],['Example C','IT',.75]].forEach(([n,c,f],x)=>{S.sellers=S.sellers.filter(s=>s.name!==n);S.sellers.push(mk(n,c,w.filter((_,i)=>(i+x)%3).map((q,i)=>I(q.name,Math.round((2+((i*7+x*5)%11))*f*100)/100,false,4)),{demo:true}))});draw(true)};
 $('copy').onclick=async()=>{const a=active(),w=wants(),t=plan.parcels.map(p=>a[p.i].name+'\n'+p.lines.map(l=>`${l.q} ${w[l.w].name} ${gbp(l.l.p)}`).join('\n')).join('\n\n');try{if(APP)APP.copy(t);else await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{$('copy').textContent='Copy blocked here'}setTimeout(()=>$('copy').textContent='Copy shopping list',2000)};
 const F=['hassle','maxk','cond','lang','foil','vat','trk','fee','fx'];function fill(){$('wt').value=S.wants;F.forEach(f=>$(f).value=S.o[f])}
 F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'?v:Math.max(0,+v||0);if(f==='fx'&&!(S.o.fx>0)){S.o.fx=.8622;$('fx').value=.8622}draw()});
@@ -312,7 +315,8 @@ window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
 window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups);fill();draw(true);return JSON.stringify({text:t})}
   if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
   const s=f(),have=new Set(s.items.map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name)));return JSON.stringify({text:`${s.name}: ${w.length-miss.length} of ${w.length} cards on your list.${q.page&&q.page[1]>1?` Page ${q.page[0]} of ${q.page[1]}.`:''}`,seller:s.name,missing:miss.map(x=>x.name.split('//')[0].trim())})};
-if(APP){document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
+window.plannerRestore=t=>{const d=stored(t);if(!d){$('st').textContent='That file isn’t a Basket Planner backup.';return}undoS=JSON.stringify(S);S=d;S.tbl??={};S.wiz??=[];force=null;fill();draw(true);flush();$('st').textContent=`Backup restored: ${S.sellers.length} sellers and ${wants().length} cards.`;toast('Backup restored',20000)};
+if(APP){$('bk').onclick=()=>APP.backup(JSON.stringify(S));$('rs').onclick=()=>APP.restore();document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
 let wd;$('wt').oninput=()=>{S.wants=$('wt').value;clearTimeout(wd);wd=setTimeout(()=>draw(true),400)};
 // ---- reading screenshots
 const PROMPT=()=>`You are reading Cardmarket (trading card marketplace) pages. Extract the data exactly as shown; never guess a value you cannot read.

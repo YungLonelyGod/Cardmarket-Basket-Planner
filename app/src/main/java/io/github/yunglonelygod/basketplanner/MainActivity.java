@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.util.AtomicFile;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -30,13 +31,21 @@ import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
 import android.widget.PopupMenu;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 import org.json.JSONTokener;
 
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
 import java.io.IOException;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.nio.charset.StandardCharsets;
 import java.util.HashSet;
 import java.util.Set;
 
@@ -51,6 +60,10 @@ public class MainActivity extends Activity {
             + "var h=document.querySelector('h1');return 'CMHELP '+location.pathname+'\\n'"
             + "+(h?h.outerHTML:'no h1').slice(0,1500)+'\\n'+(e?e.outerHTML:'no card links').slice(0,7000)})()";
 
+    private static final int SAVE_BACKUP = 1;
+    private static final int OPEN_BACKUP = 2;
+
+    private String backup;
     private WebView planner;
     private WebView market;
     private FrameLayout panes;
@@ -554,11 +567,86 @@ public class MainActivity extends Activity {
         super.onPause();
     }
 
+    private AtomicFile lists() {
+        return new AtomicFile(new File(getFilesDir(), "lists.json"));
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        ByteArrayOutputStream out = new ByteArrayOutputStream();
+        byte[] buffer = new byte[16384];
+        for (int n; (n = in.read(buffer)) > 0; ) out.write(buffer, 0, n);
+        return new String(out.toByteArray(), StandardCharsets.UTF_8);
+    }
+
+    private void pick(Intent intent, int code) {
+        try {
+            startActivityForResult(intent.addCategory(Intent.CATEGORY_OPENABLE), code);
+        } catch (ActivityNotFoundException e) {
+            Toast.makeText(this, "This phone has no file picker.", Toast.LENGTH_LONG).show();
+        }
+    }
+
+    @Override
+    protected void onActivityResult(int code, int result, Intent data) {
+        super.onActivityResult(code, result, data);
+        if (result != RESULT_OK || data == null || data.getData() == null) return;
+        try {
+            if (code == SAVE_BACKUP && backup != null) {
+                try (OutputStream out = getContentResolver().openOutputStream(data.getData(), "wt")) {
+                    out.write(backup.getBytes(StandardCharsets.UTF_8));
+                }
+                Toast.makeText(this, "Backup saved.", Toast.LENGTH_LONG).show();
+            } else if (code == OPEN_BACKUP) {
+                try (InputStream in = getContentResolver().openInputStream(data.getData())) {
+                    planner.evaluateJavascript("window.plannerRestore(" + JSONObject.quote(readAll(in)) + ")", null);
+                }
+            }
+        } catch (IOException | RuntimeException e) {
+            Toast.makeText(this, "That file couldn’t be used.", Toast.LENGTH_LONG).show();
+        }
+    }
+
     /** Offered to the planner page only, never to Cardmarket. */
     private class Bridge {
         @JavascriptInterface
         public void openMarket() {
             runOnUiThread(() -> show(true));
+        }
+
+        @JavascriptInterface
+        public synchronized String load() {
+            try (FileInputStream in = lists().openRead()) {
+                return readAll(in);
+            } catch (IOException e) {
+                return ""; // nothing saved yet
+            }
+        }
+
+        @JavascriptInterface
+        public synchronized void save(String json) {
+            AtomicFile file = lists();
+            FileOutputStream out = null;
+            try {
+                out = file.startWrite();
+                out.write(json.getBytes(StandardCharsets.UTF_8));
+                file.finishWrite(out);
+            } catch (IOException e) {
+                if (out != null) file.failWrite(out); // keeps the last good copy
+            }
+        }
+
+        @JavascriptInterface
+        public void backup(String json) {
+            runOnUiThread(() -> {
+                backup = json;
+                pick(new Intent(Intent.ACTION_CREATE_DOCUMENT).setType("application/json")
+                        .putExtra(Intent.EXTRA_TITLE, "basket-planner-backup.json"), SAVE_BACKUP);
+            });
+        }
+
+        @JavascriptInterface
+        public void restore() {
+            runOnUiThread(() -> pick(new Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*"), OPEN_BACKUP));
         }
 
         @JavascriptInterface
