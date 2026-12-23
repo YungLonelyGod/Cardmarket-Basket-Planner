@@ -258,7 +258,7 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   $('cov').innerHTML=a.length&&nk?`<thead><tr><th>Card</th>${a.map((s,i)=>`<th>${esc(s.name)}<small>${R.L.filter(l=>l.some(x=>x.s===i)).length} of ${nk}</small></th>`).join('')}</tr></thead><tbody>${w.map((c,j)=>`<tr><th>${c.qty>1?c.qty+' × ':''}${esc(c.name)}</th>${a.map((s,i)=>{const l=R.L[j].filter(x=>x.s===i).sort((x,y)=>x.p-y.p)[0];return l?`<td class="${pick.has(j+'|'+i)?'pick':''}">${gbp(l.p)}</td>`:'<td class="no">none</td>'}).join('')}</tr>`).join('')}</tbody>`:'<tbody><tr><td>Add a seller and a wants list to fill this in.</td></tr></tbody>';
   groups();
   const have=new Set(w.map(c=>norm(c.name)));extra=[...new Map(a.flatMap(s=>s.items).filter(i=>!have.has(norm(i.card))).map(i=>[norm(i.card),i.card])).values()];
-  $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
+  $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}, ${R.need} in total.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
   if($('ax'))$('ax').onclick=()=>{hold('Cards added');S.wants=S.wants.trim()+'\n'+extra.map(e=>'1 '+e).join('\n');fill();draw()};
   wizard();postage();if(all)sellers()}
 // a wizard result priced with the same postage, fee and VAT rules as the plan
@@ -317,7 +317,7 @@ window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=
   const s=f(),have=new Set(s.items.map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name)));return JSON.stringify({text:`${s.name}: ${w.length-miss.length}${S.stock?.[s.name]?(w.length-miss.length>=S.stock[s.name]?` cards found, which is all they stock. That’s this seller done.`:` of the ${S.stock[s.name]} cards they stock.`):S.auto?` different cards so far. Open your wants list to count against it.`:` of ${w.length} cards on your list.`}${q.page&&q.page[1]>1?` Page ${q.page[0]} of ${q.page[1]}.`:''}`,seller:s.name,missing:(S.stock?.[s.name]&&w.length-miss.length>=S.stock[s.name]?[]:miss).map(x=>x.name.split('//')[0].trim())})};
 window.plannerRestore=t=>{const d=stored(t);if(!d){$('st').textContent='That file isn’t a Basket Planner backup.';return}undoS=JSON.stringify(S);S=d;S.tbl??={};S.wiz??=[];force=null;fill();draw(true);flush();$('st').textContent=`Backup restored: ${S.sellers.length} sellers and ${wants().length} cards.`;toast('Backup restored',20000)};
 if(APP){$('bk').onclick=()=>APP.backup(JSON.stringify(S));$('rs').onclick=()=>APP.restore();document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
-let wd;$('wt').oninput=()=>{S.wants=$('wt').value;S.auto=false;clearTimeout(wd);wd=setTimeout(()=>draw(true),400)};
+let wd;$('wt').oninput=()=>{S.wants=$('wt').value;S.auto=false;S.from='';clearTimeout(wd);wd=setTimeout(()=>draw(true),400)};
 // ---- reading screenshots
 const PROMPT=()=>`You are reading Cardmarket (trading card marketplace) pages. Extract the data exactly as shown; never guess a value you cannot read.
 Pages can be: (a) one seller's Singles page: the seller name and country flag are at the top, then rows of card name, condition badge, language flag, a speech-bubble comment count, the price, and a small number after the price which is the quantity available; (b) a "Sellers with the Most Cards" table: seller names, flags and counts; (c) a wants list: quantity and card name; (d) a shopping basket or its shipping options: seller name, flag, a Summary, and shipping methods with prices; (e) the Shipping Costs calculator: an origin country, a destination country and a table of shipping methods with prices.
@@ -376,16 +376,20 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
       const n=un(u),t=words(e).trim(),pr=t.match(PR),p=money(pr[0]);if(!(p>0))continue;const lb=labels(e),q=+(t.match(/^(\d{1,3})\s*[x×]?\s/i)||[])[1]||parseInt(e.querySelector('.item-count')?.textContent)||1;
       if(!out.has(n)){let cc='',pro=false,k=u;for(let i=0;i<4&&k;i++,k=k.parentElement){if(i&&new Set([...k.querySelectorAll(U)].map(un)).size>1)break;for(const l of labels(k)){cc=cc||CC[l.toLowerCase().replace(/^.*:\s*/,'')]||'';if(/professional|powerseller/i.test(l))pro=true}}out.set(n,{name:n,country:cc,pro,items:[]})}
       out.get(n).items.push({card:a.textContent.replace(/\s+/g,' ').trim(),price:p,eur:pr[0].includes('€'),qty:q,condition:t.match(/\b(MT|NM|EX|GD|LP|PL|PO)\b/)?.[1],language:lb.map(x=>LG[x]).find(Boolean)||'',foil:lb.some(x=>/^foil$/i.test(x))})}
-    const g=[...out.values()];if(!g.some(x=>x.pro))g.forEach(x=>x.pro=true);return g},
+    const g=[...out.values()];g.forEach(x=>x.items=single(x.items,i=>[i.card,i.price,i.qty,i.condition,i.foil].join()));if(!g.some(x=>x.pro))g.forEach(x=>x.pro=true);return g},
+  // Cardmarket pages can hold the same rows twice, once for phones and once for computers, with one hidden
+  single=(l,key)=>{const k=l.map(key),h=k.length/2;if(!k.length||h%1)return l;if(k.slice(0,h).join('|')===k.slice(h).join('|'))return l.slice(0,h);if(k.every((x,i)=>i%2||x===k[i+1]))return l.filter((_,i)=>i%2===0);return l},
+  shown=e=>!e.ownerDocument.defaultView||e.getClientRects().length>0,
   // a wants list: one row per card with a tick box, an amount and a name; plus how many cards each listed seller has
   list=d=>{const out=[],done=new Set(),N='a[href*="/Cards/"],a[href*="/Products/Singles/"]',nodes=e=>{const o=[],k=e.ownerDocument.createTreeWalker(e,4);while(k.nextNode()){const n=k.currentNode,t=n.nodeValue.replace(/\s+/g,' ').trim();if(t&&!n.parentNode.closest('script,style,option,button,label'))o.push(t)}return o};
     const take=e=>{if(done.has(e))return;done.add(e);const t=nodes(e);let q=0,nm='';for(const x of t){const m=x.match(/^(\d{1,3})\s*[x×]?(?:\s+(.+))?$/i);if(!q&&m){q=+m[1];if(m[2]&&/\p{L}{2}/u.test(m[2])){nm=m[2];break}}else if(q&&/\p{L}{2}/u.test(x)){nm=x;break}}
       const a=[...e.querySelectorAll(N)].find(x=>x.textContent.trim());if(a)nm=a.textContent.replace(/\s+/g,' ').trim();if(q>0&&nm&&nm.length<150)out.push({name:nm,qty:q})};
-    const boxes=[...d.querySelectorAll('input[type=checkbox]')];
-    for(const b of boxes){let e=b.closest('tr,[role=row]');if(!e){e=b.parentElement;while(e&&e!==d.body&&!nodes(e).some(t=>/\p{L}{2}/u.test(t))&&e.parentElement.querySelectorAll('input[type=checkbox]').length===1)e=e.parentElement;if(!e||e===d.body||e.querySelectorAll('input[type=checkbox]').length>1)continue}take(e)}
+    const rows=[];
+    for(const b of d.querySelectorAll('input[type=checkbox]')){let e=b.closest('tr,[role=row]');if(!e){e=b.parentElement;while(e&&e!==d.body&&!nodes(e).some(t=>/\p{L}{2}/u.test(t))&&e.parentElement.querySelectorAll('input[type=checkbox]').length===1)e=e.parentElement;if(!e||e===d.body||e.querySelectorAll('input[type=checkbox]').length>1)continue}rows.push(e)}
+    const vis=rows.filter(shown);(vis.length?vis:rows).forEach(take);
     if(!out.length)for(const a of d.querySelectorAll('a[href*="/Cards/"]')){const e=a.closest('tr');if(e)take(e)}
     const stock={};for(const a of d.querySelectorAll('a[href*="/Offers/Singles"]')){const u=(a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1],n=a.textContent.trim().match(/^\d+/);if(u&&n)stock[decodeURIComponent(u)]=+n[0]}
-    return{wants:out,stock}},
+    return{wants:single(out,x=>x.name+x.qty),stock}},
   // where the app's buttons go: next page, cheapest first, and one rarity at a time
   tools=(d,q)=>{const L=d.location,at=o=>{const u=new URL(L.href);for(const k in o)o[k]==null?u.searchParams.delete(k):u.searchParams.set(k,o[k]);return u.href},pg=q.page||[1,1];q.next=pg[0]<pg[1]?at({site:pg[0]+1}):'';
     const cur=new URL(L.href).searchParams;q.cheap=cur.get('sortBy')==='price_asc'?'':at({sortBy:'price_asc',site:null});
@@ -402,9 +406,10 @@ function collected(x){let d;try{d=JSON.parse(x.slice(x.indexOf(':')+1))}catch{$(
 // mode: 'ask' uses the list only if nothing of the person's would be replaced; 'use' replaces; 'add' merges
 function useList(q,mode){const n=q.wants.length,mine=wants(),k=l=>l.map(x=>norm(x.name)+x.qty).sort().join();
   const m=new Map();for(const x of[...(mode==='add'?mine:[]),...q.wants]){const y=norm(x.name);if(!y)continue;m.has(y)?(mode==='add'?m.get(y).qty=Math.max(m.get(y).qty,x.qty):m.get(y).qty+=x.qty):m.set(y,{name:x.name,qty:x.qty})}
-  const next=[...m.values()],same=k(next)===k(mine);if(mode==='ask'&&mine.length&&!S.auto&&!same)return{text:`This list has ${m.size} cards. Your planner has ${mine.length}.`,ask:true};
+  const next=[...m.values()],same=k(next)===k(mine),num=l=>`${l.length} different card${l.length===1?'':'s'}, ${l.reduce((t,x)=>t+x.qty,0)} in total`,dbl=mine.length===next.length&&k(mine)===k(next.map(x=>({...x,qty:x.qty*2}))),ours=S.from&&S.from===q.wl;
+  if(mode==='ask'&&mine.length&&!S.auto&&!same&&!dbl&&!ours)return{text:`This list has ${num(next)}. Your planner has ${num(mine)}.`,ask:true};
   if(q.wl)S.wl=q.wl;S.stock=mode==='add'?{...(S.stock||{}),...(q.stock||{})}:q.stock||{};
-  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${next.length} cards.`:`${next.length} cards from this list are in the planner.`}}
+  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;S.from=mode==='add'?'':q.wl;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${num(next)}.`:`List copied: ${num(next)}.`}}
 window.plannerWants=(q,mode)=>JSON.stringify(q?.wants?.length?useList(q,mode):{text:''});
 function pasted(html){let q;try{q=parsePage(html)}catch{return false}
   if(q.wants){const t=useList(q,S.auto?'use':'add');$('st').textContent=t.text;toast('Wants list updated');return true}
