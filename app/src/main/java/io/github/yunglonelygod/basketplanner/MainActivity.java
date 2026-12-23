@@ -22,13 +22,19 @@ import android.webkit.WebView;
 import android.webkit.WebViewClient;
 import android.widget.Button;
 import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
+import android.widget.PopupMenu;
 import android.widget.TextView;
 
+import org.json.JSONArray;
 import org.json.JSONException;
+import org.json.JSONObject;
 import org.json.JSONTokener;
 
 import java.io.IOException;
+import java.util.HashSet;
+import java.util.Set;
 
 /** Two tabs: the planner (a bundled page) and Cardmarket (the real site). Seller pages the person opens are read into the planner. */
 public class MainActivity extends Activity {
@@ -36,7 +42,7 @@ public class MainActivity extends Activity {
     private static final String PLANNER = "https://" + HOST + "/index.html";
     private static final String MARKET = "https://www.cardmarket.com/en/Magic/Wants";
     private static final String DETAILS =
-            "(function(){var e=document.querySelector('a[href*=\"/Products/Singles/\"]');"
+            "(function(){var e=document.querySelector('a[href*=\"/Products/Singles/\"]')||document.querySelector('main')||document.body;"
             + "for(var i=0;i<7&&e&&e.parentElement&&e.outerHTML.length<4000;i++)e=e.parentElement;"
             + "var h=document.querySelector('h1');return 'CMHELP '+location.pathname+'\\n'"
             + "+(h?h.outerHTML:'no h1').slice(0,1500)+'\\n'+(e?e.outerHTML:'no card links').slice(0,7000)})()";
@@ -47,6 +53,17 @@ public class MainActivity extends Activity {
     private TextView status;
     private Button pause;
     private Button help;
+    private Button next;
+    private Button cheap;
+    private Button check;
+    private Button split;
+    private String nextUrl = "";
+    private String cheapUrl = "";
+    private String seller = "";
+    private JSONArray splits = new JSONArray();
+    private JSONArray missing = new JSONArray();
+    private final Set<String> tried = new HashSet<>();
+    private int retries;
     private Button plannerTab;
     private Button marketTab;
     private String reader;
@@ -90,28 +107,94 @@ public class MainActivity extends Activity {
 
     private View statusBar() {
         LinearLayout bar = new LinearLayout(this);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-        bar.setPadding(dp(16), dp(6), dp(8), dp(6));
+        bar.setOrientation(LinearLayout.VERTICAL);
         bar.setBackgroundColor(Color.rgb(0x10, 0x23, 0x22));
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(15);
-        bar.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        status.setPadding(dp(16), dp(10), dp(16), dp(2));
+        bar.addView(status);
+
+        LinearLayout row = new LinearLayout(this);
+        row.setPadding(dp(4), 0, dp(4), 0);
+        next = tab("Next page");
+        next.setTextColor(getColor(R.color.hot));
+        next.setOnClickListener(v -> go(nextUrl));
+        cheap = tab("Cheapest first");
+        cheap.setOnClickListener(v -> go(cheapUrl));
+        check = tab("Check missing");
+        check.setOnClickListener(v -> checkMissing());
+        split = tab("By rarity");
+        split.setOnClickListener(v -> chooseSplit());
         help = tab("Copy details");
-        help.setVisibility(View.GONE);
         help.setOnClickListener(v -> market.evaluateJavascript(DETAILS, value -> {
             copy(unquote(value));
             help.setText("Copied");
         }));
-        bar.addView(help);
         pause = tab("Pause");
         pause.setOnClickListener(v -> {
             paused = !paused;
             pause.setText(paused ? "Resume" : "Pause");
             collect();
         });
-        bar.addView(pause);
+        for (Button b : new Button[] {next, cheap, check, split, help, pause}) row.addView(b);
+        HorizontalScrollView scroller = new HorizontalScrollView(this);
+        scroller.setHorizontalScrollBarEnabled(false);
+        scroller.addView(row);
+        bar.addView(scroller);
+        clearTools();
         return bar;
+    }
+
+    private void clearTools() {
+        nextUrl = "";
+        cheapUrl = "";
+        splits = new JSONArray();
+        for (Button b : new Button[] {next, cheap, check, split, help}) b.setVisibility(View.GONE);
+        help.setText("Copy details");
+    }
+
+    /** Only ever follows a tap, and only to Cardmarket. */
+    private void go(String url) {
+        if (url == null || url.isEmpty() || !isMarket(Uri.parse(url))) return;
+        status.setText("Opening…");
+        market.loadUrl(url);
+    }
+
+    private String nextMissing() {
+        for (int i = 0; i < missing.length(); i++) {
+            String card = missing.optString(i);
+            if (!card.isEmpty() && !tried.contains(card)) return card;
+        }
+        return null;
+    }
+
+    private void checkMissing() {
+        String card = nextMissing();
+        if (card == null || seller.isEmpty()) return;
+        tried.add(card);
+        go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(seller)
+                + "/Offers/Singles?sortBy=price_asc&name=" + Uri.encode(card));
+    }
+
+    private void showMissing() {
+        int left = 0;
+        for (int i = 0; i < missing.length(); i++) if (!tried.contains(missing.optString(i))) left++;
+        check.setText("Check missing (" + left + ")");
+        check.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
+    }
+
+    private void chooseSplit() {
+        PopupMenu menu = new PopupMenu(this, split);
+        for (int i = 0; i < splits.length(); i++) {
+            JSONArray one = splits.optJSONArray(i);
+            if (one == null) continue;
+            menu.getMenu().add(one.optString(0)).setOnMenuItemClickListener(item -> {
+                go(one.optString(1));
+                return true;
+            });
+        }
+        menu.show();
     }
 
     private Button tab(String text) {
@@ -200,15 +283,15 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
+                retries = 0;
                 view.postDelayed(MainActivity.this::collect, 400);
             }
         });
     }
 
-    /** Reads the seller page now on screen, if it is one, and hands its listings to the planner. */
+    /** Reads the page now on screen, if it is a seller's list, a wizard result or the basket, and hands it to the planner. */
     private void collect() {
-        help.setVisibility(View.GONE);
-        help.setText("Copy details");
+        clearTools();
         String url = market.getUrl();
         String path = url == null ? null : Uri.parse(url).getPath();
         if (paused) {
@@ -220,20 +303,68 @@ public class MainActivity extends Activity {
             status.setText("Cardmarket is checking your browser. Finish its check to go on.");
             return;
         }
-        if (reader == null || path == null || !path.contains("/Users/") || !path.contains("/Offers/Singles")) {
-            status.setText("Tap the blue number beside a seller to add their cards.");
+        String low = path == null ? "" : path.toLowerCase(java.util.Locale.ROOT);
+        boolean wizard = low.contains("wizard");
+        boolean list = low.contains("/users/") && low.contains("/offers/singles");
+        if (reader == null || !(wizard || list)) {
+            status.setText("Tap the blue number beside a seller, or open a shopping wizard result.");
             return;
         }
         market.evaluateJavascript(reader, found -> {
             // evaluateJavascript hands back JSON, which is safe to pass on as a literal
             String json = found == null ? "null" : found.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
-            planner.evaluateJavascript("window.plannerCollect(" + json + ")", value -> {
-                String text = unquote(value);
-                boolean ok = text != null && !text.isEmpty();
-                status.setText(ok ? "Added. " + text : "Couldn’t read any cards on this page.");
-                help.setVisibility(ok ? View.GONE : View.VISIBLE);
-            });
+            planner.evaluateJavascript("window.plannerCollect(" + json + ")",
+                    value -> report(url, wizard, object(found), object(unquote(value))));
         });
+    }
+
+    private void report(String url, boolean wizard, JSONObject page, JSONObject result) {
+        if (!url.equals(market.getUrl())) return; // moved on already
+        boolean ok = result != null && !result.optString("text").isEmpty();
+        if (wizard) {
+            if (ok) {
+                status.setText(result.optString("text") + " See the Planner tab.");
+            } else if (retries++ < 6) {
+                status.setText("Waiting for the wizard’s results…");
+                market.postDelayed(this::collect, 2500); // the results can arrive after the page
+            } else {
+                status.setText("No wizard result read. If one is showing, tap Copy details.");
+                help.setVisibility(View.VISIBLE);
+            }
+            return;
+        }
+        String search = page == null ? "" : page.optString("search");
+        if (ok) {
+            String name = result.optString("seller");
+            if (!name.equals(seller)) tried.clear();
+            seller = name;
+            missing = result.optJSONArray("missing");
+            if (missing == null) missing = new JSONArray();
+            status.setText("Added. " + result.optString("text"));
+        } else if (!search.isEmpty()) {
+            status.setText(seller + " has no copies of " + search + ".");
+        } else {
+            status.setText("Couldn’t read any cards on this page.");
+            help.setVisibility(View.VISIBLE);
+        }
+        if (page != null && search.isEmpty()) {
+            nextUrl = page.optString("next");
+            cheapUrl = page.optString("cheap");
+            splits = page.optJSONArray("splits") == null ? new JSONArray() : page.optJSONArray("splits");
+            boolean many = !nextUrl.isEmpty();
+            next.setVisibility(many ? View.VISIBLE : View.GONE);
+            cheap.setVisibility(many && !cheapUrl.isEmpty() ? View.VISIBLE : View.GONE);
+            split.setVisibility(many && splits.length() > 0 ? View.VISIBLE : View.GONE);
+        }
+        showMissing();
+    }
+
+    private static JSONObject object(String json) {
+        try {
+            return json == null || !json.startsWith("{") ? null : new JSONObject(json);
+        } catch (JSONException e) {
+            return null;
+        }
     }
 
     private static boolean isMarket(Uri url) {

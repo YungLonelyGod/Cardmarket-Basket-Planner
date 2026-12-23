@@ -75,8 +75,9 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
 </div></header>
 <main>
 <section class="band"><div class="in"><h2 id="ph">What to buy</h2><p class="note" id="pn"></p><div class="parcels" id="plan"></div><div class="row" style="margin-top:16px"><button id="copy">Copy shopping list</button><button id="auto" hidden>Back to best value</button></div></div></section>
+<section class="band" id="wz" style="padding-top:0"><div class="in"><h2>Compared with the shopping wizard</h2><p class="note" id="zn"></p><div id="zl" style="margin-top:12px"></div></div></section>
 <section class="band alt" id="add"><div class="in"><h2>Sellers</h2>
- <p class="note inapp" hidden>Open the Cardmarket tab, sign in, and tap the blue number beside a seller on your wants list. Each page you open is added here by itself, so just keep tapping through the pages.</p>
+ <p class="note inapp" hidden>Open the Cardmarket tab, sign in, and tap the blue number beside a seller on your wants list. Tap Cheapest first, then Next page until the count matches the blue number. If a few cards are still missing, Check missing looks them up one at a time.</p>
  <p class="note web"><b>On a computer:</b> on your Cardmarket wants list, click the blue number beside a seller. Press Ctrl+A then Ctrl+C, come back here and press Ctrl+V (Cmd on a Mac). Any length works.</p>
  <p class="note web" style="margin-top:8px"><b>On a phone:</b> add scrolling screenshots, several at once if you like. Screenshots or pastes of the seller table and your wants list work too.</p>
  <details id="col" class="web"><summary><b>Sellers with lots of pages: the collector</b><span>Phone and laptop</span></summary><div class="body">
@@ -103,7 +104,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <div><h2>Your rules</h2><p class="note">VAT is charged on cards, postage and the trustee fee together. Cardmarket requires tracked post above €25, about £21.50.</p>
  <div class="grid">
  <label for="hassle">Each extra parcel must save (£)<input id="hassle" type="number" min="0" step="0.5" inputmode="decimal"></label>
- <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6</select></label>
+ <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15</select></label>
  <label for="cond">Worst condition<select id="cond"><option value="6">Any<option value="1">Near Mint<option value="2">Excellent<option value="3">Good<option value="4">Light Played<option value="5">Played</select></label>
  <label for="lang">Language<select id="lang"><option value="">Any<option value="en">English only</select></label>
  <label for="foil">Foils<select id="foil"><option value="">Allow<option value="no">No foils<option value="yes">Foils only</select></label>
@@ -120,6 +121,8 @@ const norm=s=>String(s).split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').normalize('
 const CO=['MT','NM','EX','GD','LP','PL','PO'];
 // Cardmarket: 4 cards to 20 g, 17 to 50 g, 40 to 100 g; beyond that 2.5 g a card
 const grams=c=>c<=4?20:c<=17?50:c<=40?100:c*2.5;
+// cheapest postage method that takes this many cards of this value; rates = [price, tracked, max value, max grams], cheapest first
+function quote(s,g,c,o){if(!c)return[0,0];const w=grams(c);if(s.fix!=null)return[s.fix,g>o.trk?1:0];for(const r of s.rates)if(r[3]>=w&&r[2]>=g&&(r[1]||g<=o.trk))return r;return[Math.max(150,s.rates.at(-1)[0]),1]}
 function solve(sellers,wants,o){
   const n=sellers.length,W=wants.length,need=wants.reduce((a,w)=>a+w.qty,0);
   const rate=sellers.map(s=>s.pro&&s.country!=='GB'?1+o.vat/100:1);
@@ -127,8 +130,7 @@ function solve(sellers,wants,o){
     if(norm(it.card)!==k)return;const c=CO.indexOf(it.cond);if((c<0?1:c)>o.cond)return;
     if(o.lang&&it.lang&&it.lang!==o.lang)return;if(o.foil==='no'&&it.foil||o.foil==='yes'&&!it.foil)return;
     r.push({s:i,it,p:it.price,e:it.price*rate[i]})}));return r.sort((a,b)=>a.e-b.e)});
-  // cheapest postage method that takes this many cards of this value; rates = [price, tracked, max value, max grams], cheapest first
-  const NONE=[0,0],ship=(i,g,c)=>{if(!c)return NONE;const s=sellers[i],w=grams(c);if(s.fix!=null)return[s.fix,g>o.trk?1:0];for(const r of s.rates)if(r[3]>=w&&r[2]>=g&&(r[1]||g<=o.trk))return r;return[Math.max(150,s.rates.at(-1)[0]),1]};
+  const ship=(i,g,c)=>quote(sellers[i],g,c,o);
   // trustee fee: a % of card value on tracked parcels, rounded up to a penny
   const fee=(g,t)=>t?Math.ceil(g*o.fee-1e-6)/100:0;
   const cost=(goods,cnt,set)=>{let t=0;for(const i of set){const m=ship(i,goods[i],cnt[i]);t+=(goods[i]+m[0]+fee(goods[i],m[1]))*rate[i]}return t};
@@ -163,7 +165,15 @@ function solve(sellers,wants,o){
     if(c<=40000){const rec=(st,s)=>{if(s.length===k){cand.push(ev(s));return}for(let x=st;x<=live.length-(k-s.length);x++)rec(x+1,[...s,live[x]])};rec(0,[])}
     else{approx=true;const seen=new Set();for(const p of prev)for(const i of live){if(p.set.includes(i))continue;const s=[...p.set,i].sort((a,b)=>a-b),key=s.join();if(!seen.has(key)){seen.add(key);cand.push(ev(s))}}}
     cand.sort(cmp);const lo=cand.slice().sort((a,b)=>a.miss-b.miss||a.low-b.low);prev=[...new Set([...lo.slice(0,140),...cand.slice(0,100)])];by[k]=[...new Set([...lo.slice(0,60),...cand.slice(0,60)])].filter(r=>r.miss<need).map(full).filter(r=>!r.idle).sort(cmp).slice(0,12)}
-  return{by,L,need,approx};
+  // bigger groups: grow the best six-seller groups, and shrink any the shopping wizard suggested
+  const lim=Math.min(live.length,o.maxk||6),uniq=l=>{const m=new Map();for(const x of l)m.set([...x.set].sort((a,b)=>a-b).join(),x);return[...m.values()]},top=l=>{const u=uniq(l);return[...new Set([...u.slice().sort(cmp).slice(0,4),...u.sort((a,b)=>a.miss-b.miss||a.low-b.low).slice(0,3)])]};
+  const pool=[],put=(k,l)=>pool[k]=top([...(pool[k]||[]),...l]),lv=new Set(live);
+  for(const sd of o.seeds||[]){const u=[...new Set(sd)].filter(i=>lv.has(i));if(u.length)put(u.length,[ev(u)])}
+  if(by[6]&&lim>6)put(6,by[6].slice(0,4).map(x=>ev(x.set)));
+  for(let k=6;k<lim;k++)if(pool[k])put(k+1,pool[k].flatMap(p=>live.filter(i=>!p.set.includes(i)).map(i=>ev([...p.set,i]))));
+  for(let k=pool.length-1;k>1;k--)if(pool[k])put(k-1,pool[k].flatMap(p=>p.set.map(i=>ev(p.set.filter(x=>x!==i)))));
+  pool.forEach((l,k)=>{const f=l.filter(r=>r.miss<need).map((x,j)=>full(x,W>120?99:j)).filter(x=>x.set.length&&!x.idle);if(f.length)by[k]=uniq([...(by[k]||[]),...f]).sort(cmp).slice(0,12)});
+  return{by,L,need,approx:approx||lim>6};
 }
 /*END*/
 {
@@ -209,9 +219,11 @@ const I=(card,price,foil=false,qty=1,cond='NM',lang='en')=>({card,price,qty,cond
 const start=()=>({v:1,wants:['Beza, the Bounding Spring','Blessed Sanctuary','Eldrazi Confluence','Panharmonicon','Stonehorn Dignitary','Sunblast Angel'].map(n=>'1 '+n).join('\n'),
  sellers:[mk('Mazvigosl','ES',[['Beza, the Bounding Spring',8.58],['Beza, the Bounding Spring',11.17],['Blessed Sanctuary',5.13],['Blessed Sanctuary',3.67],['Eldrazi Confluence',17.2],['Panharmonicon',7.72],['Panharmonicon',6.86],['Panharmonicon',7.72],['Stonehorn Dignitary',1.69],['Stonehorn Dignitary',1.25],['Sunblast Angel',1.3],['Sunblast Angel',.65],['Sunblast Angel',.82],['Sunblast Angel',1.69]].map(a=>I(...a)),{at:Date.UTC(2026,11,23,21,18)}),
  mk('LastDraw','DE'),mk('FKTRD','DE'),mk('Galactus-Roma','IT'),mk('MagicBarcelona','ES'),mk('Games-Island','DE')],
- o:{hassle:1,maxk:5,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
+ o:{hassle:1,maxk:10,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
 try{S=JSON.parse(localStorage.getItem('cmplan'))}catch{}if(!S||S.v!==1){S=null;S=start()}
 if(!S.tbl){S.tbl={};S.o.fx=.8622;S.o.fee??=1;if(+S.o.trk===25)S.o.trk=21.5;delete S.rates;S.sellers.forEach(s=>{s.fix=null;for(const k of['post','tracked','kpost','ktracked'])delete s[k]})}
+if(!S.wiz){S.wiz=[];if(+S.o.maxk===5)S.o.maxk=10}
+const APP=window.AndroidApp;
 let R,plan,force=null,extra=[],undoS=null,tt;
 const save=()=>{try{localStorage.setItem('cmplan',JSON.stringify(S))}catch{}};
 const wants=()=>{const m=new Map();for(const l of S.wants.split('\n')){const x=l.trim().match(/^(?:(\d+)\s*x?\s+)?(.+)$/i);if(!x)continue;const n=x[2].trim(),k=norm(n);if(!k)continue;const q=Math.max(1,+(x[1]||1));m.has(k)?m.get(k).qty+=q:m.set(k,{name:n,qty:q})}return[...m.values()]};
@@ -220,10 +232,11 @@ const names=set=>set.map(i=>active()[i].name);
 function toast(t,ms=7000){$('tm').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)}
 function hold(t,ms){undoS=JSON.stringify(S);toast(t,ms)}
 $('undo').onclick=()=>{if(undoS){S=JSON.parse(undoS);undoS=null;fill();draw(true)}$('toast').hidden=true};
-function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:rates(s.country)})),w,{...S.o,cond:+S.o.cond});
+function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:rates(s.country)})),w,{...S.o,cond:+S.o.cond,maxk:+S.o.maxk,seeds:S.wiz.map(z=>[...new Set(z.lines.map(l=>a.findIndex(s=>s.name===l.s)).filter(i=>i>=0))])});
   const best=[];for(let k=1;k<=+S.o.maxk;k++)if(R.by[k]?.[0])best.push(R.by[k][0]);
   const m=Math.min(...best.map(b=>b.miss));const rec=best.filter(b=>b.miss===m).sort((x,y)=>x.total+S.o.hassle*x.parcels.length-y.total-S.o.hassle*y.parcels.length)[0];
-  if(force){const f=names0(force);plan=f}plan=force&&plan||rec;R.best=best;R.rec=rec}
+  if(force){const f=names0(force);plan=f}plan=force&&plan||rec;R.best=best.filter((b,i)=>b.parcels.length<4||b===rec||best.slice(0,i).every(x=>cheaper(b,x)));R.rec=rec}
+const cheaper=(x,y)=>x.miss<y.miss||x.miss===y.miss&&x.total<y.total-.005;
 function names0(key){for(const g of R.by)for(const r of g||[])if(names(r.set).join('|')===key)return r;force=null;return null}
 function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const cards=R.need===1?'1 card':R.need+' cards';
@@ -244,7 +257,25 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const have=new Set(w.map(c=>norm(c.name)));extra=[...new Map(a.flatMap(s=>s.items).filter(i=>!have.has(norm(i.card))).map(i=>[norm(i.card),i.card])).values()];
   $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
   if($('ax'))$('ax').onclick=()=>{hold('Cards added');S.wants=S.wants.trim()+'\n'+extra.map(e=>'1 '+e).join('\n');fill();draw()};
-  postage();if(all)sellers()}
+  wizard();postage();if(all)sellers()}
+// a wizard result priced with the same postage, fee and VAT rules as the plan
+function price(z){const w=wants(),left=new Map(w.map(x=>[norm(x.name),x.qty])),by={};for(const l of z.lines){const k=norm(l.card),q=Math.min(l.qty,left.get(k)||0);if(!q)continue;left.set(k,left.get(k)-q);const b=by[l.s]??={g:0,c:0};b.g+=q*l.price;b.c+=q}
+  let goods=0,post=0,fees=0,vat=0;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],m=quote({fix:s.fix,rates:rates(s.country)},g,c,S.o),f=m[1]?Math.ceil(g*S.o.fee-1e-6)/100:0;goods+=g;post+=m[0];fees+=f;if(s.pro&&s.country!=='GB')vat+=(g+m[0]+f)*S.o.vat/100}
+  return{n:Object.keys(by).length,goods,post,fees,vat,total:goods+post+fees+vat,miss:[...left.values()].reduce((x,y)=>x+y,0),names:Object.keys(by)}}
+const pageOf=(n,q)=>`https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(n)}/Offers/Singles?${q}`;
+function wizard(){const zs=S.wiz.map(price),link=S.wl?'idWantslist='+S.wl+'&sortBy=price_asc':'sortBy=price_asc';
+  if(!zs.length){$('zn').textContent=APP?'On the Cardmarket tab, run the shopping wizard on your wants list and open its results. They’re added here by themselves. Do it once for cheapest and once for fewest parcels.':'Run the shopping wizard on Cardmarket, copy the whole results page and paste it below under Sellers. Do it once for cheapest and once for fewest parcels.';$('zl').innerHTML='';return}
+  const mine=plan?new Set(names(plan.set)):new Set(),wizS=[...new Set(zs.flatMap(z=>z.names))],used=wizS.filter(n=>mine.has(n)),row=(t,x,sub,btn)=>`<div class="grp"><div><b>${t}</b><small>Cards ${gbp(x.goods)}, postage ${gbp(x.post)}, VAT and fee ${gbp(x.vat+x.fees)}.${x.miss?` ${x.miss} card${x.miss>1?'s':''} missing.`:''}${sub}</small></div><b>${gbp(x.total)}</b>${btn}</div>`,pc=n=>n+(n===1?' parcel':' parcels');
+  $('zn').textContent=!plan?'':(used.length?`Your plan uses ${used.length} seller${used.length>1?'s':''} the wizard found: ${used.join(', ')}.`:'None of the wizard’s sellers make your plan cheaper.')+' All prices use the same postage, VAT and fee rules.';
+  const thin=S.sellers.filter(s=>s.wiz&&!s.off&&wizS.includes(s.name));
+  $('zl').innerHTML=(plan?row(`Your plan, ${pc(plan.parcels.length)}`,plan,'',''):'')+zs.map((z,i)=>{const d=plan&&plan.miss===z.miss?z.total-plan.total:null;return row(`Wizard, ${pc(z.n)}`,z,d==null?'':Math.abs(d)<.005?' Same cost as your plan.':d>0?` Your plan saves ${gbp(d)}.`:` ${gbp(-d)} cheaper than your plan.`,`<button class="x" data-z="${i}" aria-label="Remove this wizard result">✕</button>`)}).join('')
+   +(thin.length?`<h3 style="margin-top:18px">Worth opening</h3><p class="note">Only the cards the wizard picked are known for these sellers. Open their pages to see what else on your list they stock, which could make the plan cheaper.</p><div class="row" style="margin-top:10px">${thin.map(s=>`<a class="btn" style="text-decoration:none;border:1px solid var(--line);border-radius:8px" href="${esc(pageOf(s.name,link))}">${esc(s.name)}</a>`).join('')}</div>`:'')}
+$('zl').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;hold('Wizard result removed');S.wiz.splice(+b.dataset.z,1);const keep=new Set(S.wiz.flatMap(z=>z.lines.map(l=>l.s)));S.sellers=S.sellers.filter(s=>!s.wiz||keep.has(s.name));force=null;draw(true)};
+function addWizard(gs){const lines=[];for(const g of gs)for(const i of g.items){const pr=Math.round(i.price*(i.eur?S.o.fx:1)*100)/100;lines.push({s:g.name,card:i.card,price:pr,qty:Math.max(1,i.qty||1)});
+   let s=S.sellers.find(x=>x.name.toLowerCase()===g.name.toLowerCase());if(!s){s=mk(g.name,g.country,[],{wiz:true,pro:g.pro!==false});S.sellers.push(s)}else{lines.at(-1).s=s.name;if(!s.country)s.country=g.country;if(!s.items.length)s.wiz=true}
+   const c=CO.includes(i.condition)?i.condition:'NM',o=s.items.find(x=>norm(x.card)===norm(i.card)&&x.price===pr&&x.cond===c);if(o)o.qty=Math.max(o.qty,i.qty||1);else s.items.push({...I(i.card,pr,!!i.foil,Math.max(1,i.qty||1),c,i.language||''),t:Date.now()});s.at=Date.now()}
+  if(!S.wants.trim()){const m=new Map();lines.forEach(l=>{const k=norm(l.card);m.has(k)?m.get(k).q+=l.qty:m.set(k,{n:l.card,q:l.qty})});S.wants=[...m.values()].map(x=>x.q+' '+x.n).join('\n')}
+  const sig=z=>z.lines.map(l=>[l.s,norm(l.card),l.qty].join()).sort().join('|'),z={at:Date.now(),lines};S.wiz=S.wiz.filter(x=>sig(x)!==sig(z)).slice(-3);S.wiz.push(z);force=null;return`Wizard result added: ${lines.reduce((t,l)=>t+l.qty,0)} cards from ${gs.length} seller${gs.length===1?'':'s'}.`}
 function postage(){const at=(c,n,v)=>rates(c).find(r=>r[3]>=grams(n)&&r[2]>=v&&(r[1]||v<=S.o.trk)),cell=m=>m?gbp(m[0])+(m[1]?'<small style="display:block">tracked</small>':''):'none';
   const cs=[...new Set([...Object.keys(RT),...Object.keys(S.tbl)])].sort((x,y)=>at(x,4,20)[0]-at(y,4,20)[0]),nw=Object.keys(S.tbl);
   $('rn').textContent=`Read from Cardmarket’s calculator on ${RTD}, before VAT, at £${S.o.fx} to the euro.${nw.length?' Updated from your screenshots since: '+nw.map(c=>NAMES[c]||c).join(', ')+'.':''} ${APP?'':' To refresh a country, add a screenshot of the calculator set to deliver to the UK.'}`;
@@ -270,17 +301,17 @@ $('auto').onclick=()=>{force=null;draw()};$('gk').onchange=groups;
 $('go').onclick=()=>{if(APP){APP.openMarket();return}$('add').scrollIntoView();if(matchMedia('(pointer:fine)').matches)$('ptxt').focus({preventScroll:true})};$('pick').onclick=()=>$('file').click();
 $('man').onclick=()=>{$('mf').hidden=!$('mf').hidden};
 $('mf').onsubmit=e=>{e.preventDefault();const n=$('mn').value.trim();if(n&&!S.sellers.some(s=>s.name.toLowerCase()===n.toLowerCase()))S.sellers.unshift(mk(n,''));$('mn').value='';draw(true);const d=document.querySelector('#sellers details');if(d)d.open=true};
-$('rmall').onclick=()=>{hold('All sellers removed',20000);S.sellers=[];force=null;$('st').textContent='';draw(true)};
-$('again').onclick=()=>{hold('Sellers and wants list cleared',20000);S.sellers=[];S.wants='';force=null;$('st').textContent='';fill();draw(true)};
+$('rmall').onclick=()=>{hold('All sellers removed',20000);S.sellers=[];S.wiz=[];force=null;$('st').textContent='';draw(true)};
+$('again').onclick=()=>{hold('Sellers and wants list cleared',20000);S.sellers=[];S.wants='';S.wiz=[];S.wl='';force=null;$('st').textContent='';fill();draw(true)};
 $('demo').onclick=()=>{if(S.sellers.some(s=>s.demo)){hold('Made-up sellers removed');S.sellers=S.sellers.filter(s=>!s.demo);draw(true);return}hold('Three made-up sellers added');const w=wants();[['Example A','DE',.82],['Example B','DE',.9],['Example C','IT',.75]].forEach(([n,c,f],x)=>{S.sellers=S.sellers.filter(s=>s.name!==n);S.sellers.push(mk(n,c,w.filter((_,i)=>(i+x)%3).map((q,i)=>I(q.name,Math.round((2+((i*7+x*5)%11))*f*100)/100,false,4)),{demo:true}))});draw(true)};
 $('copy').onclick=async()=>{const a=active(),w=wants(),t=plan.parcels.map(p=>a[p.i].name+'\n'+p.lines.map(l=>`${l.q} ${w[l.w].name} ${gbp(l.l.p)}`).join('\n')).join('\n\n');try{if(APP)APP.copy(t);else await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{$('copy').textContent='Copy blocked here'}setTimeout(()=>$('copy').textContent='Copy shopping list',2000)};
 const F=['hassle','maxk','cond','lang','foil','vat','trk','fee','fx'];function fill(){$('wt').value=S.wants;F.forEach(f=>$(f).value=S.o[f])}
 F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'?v:Math.max(0,+v||0);if(f==='fx'&&!(S.o.fx>0)){S.o.fx=.8622;$('fx').value=.8622}draw()});
 // ---- Android app: Cardmarket opens in the app's other tab and its pages arrive here by themselves
-const APP=window.AndroidApp;
 window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
-window.plannerCollect=q=>{if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
-  const s=f(),on=new Set(wants().map(w=>norm(w.name))),n=new Set(s.items.map(i=>norm(i.card)).filter(c=>on.has(c))).size;return`${s.name}: ${n} of ${on.size} cards on your list.${q.page&&q.page[1]>1?` Page ${q.page[0]} of ${q.page[1]}.`:''}`};
+window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups);fill();draw(true);return JSON.stringify({text:t})}
+  if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
+  const s=f(),have=new Set(s.items.map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name)));return JSON.stringify({text:`${s.name}: ${w.length-miss.length} of ${w.length} cards on your list.${q.page&&q.page[1]>1?` Page ${q.page[0]} of ${q.page[1]}.`:''}`,seller:s.name,missing:miss.map(x=>x.name.split('//')[0].trim())})};
 if(APP){document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
 let wd;$('wt').oninput=()=>{S.wants=$('wt').value;clearTimeout(wd);wd=setTimeout(()=>draw(true),400)};
 // ---- reading screenshots
@@ -303,7 +334,7 @@ function merge(d,fresh){const msg=[];const w=(Array.isArray(d?.wants)?d.wants:[]
    const items=(Array.isArray(s.items)?s.items:[]).filter(t=>t?.card&&+t.price>0).map(t=>I(String(t.card),Math.round(+t.price*(t.eur?S.o.fx:1)*100)/100,t.foil===true,Math.max(1,parseInt(t.qty)||1),CO.includes(t.condition)?t.condition:'NM',String(t.language||'').toLowerCase().slice(0,2)));
    const sh=(Array.isArray(s.shipping)?s.shipping:[]).filter(x=>+x?.price>0);const cc=/^[A-Z]{2}$/.test(s.country)?s.country:'';let e=S.sellers.find(x=>x.name.toLowerCase()===n.toLowerCase());if(!e){e=mk(n,cc);S.sellers.push(e)}else if(cc&&!e.country)e.country=cc;
    if(sh.length){if(table(e.country)===GUESS){e.fix=Math.min(...sh.map(x=>+x.price));msg.push(`${e.name}: postage fixed at ${gbp(e.fix)}`)}else msg.push(`${e.name}: postage already comes from Cardmarket’s rates for ${NAMES[e.country]||e.country}`)}
-   if(items.length){if(!fresh.has(e.name)&&Date.now()-e.at>36e5)e.items=[];fresh.add(e.name);const key=t=>[norm(t.card),t.price,t.qty,t.cond,t.lang,t.foil].join('|'),seen=new Set(e.items.map(key)),add=items.filter(t=>!seen.has(key(t)));e.items.push(...add.map(t=>({...t,t:Date.now()})));e.at=Date.now();msg.push(`${e.name}: ${add.length} listings added`)}else if(!sh.length)msg.push(`${e.name}: needs its own page added for prices`)}
+   if(items.length){if(!fresh.has(e.name)&&Date.now()-e.at>36e5)e.items=[];fresh.add(e.name);const key=t=>[norm(t.card),t.price,t.qty,t.cond,t.lang,t.foil].join('|'),seen=new Set(e.items.map(key)),add=items.filter(t=>!seen.has(key(t)));e.items.push(...add.map(t=>({...t,t:Date.now()})));e.wiz=false;e.at=Date.now();msg.push(`${e.name}: ${add.length} listings added`)}else if(!sh.length)msg.push(`${e.name}: needs its own page added for prices`)}
   if(!S.wants.trim())S.wants=[...new Map(S.sellers.flatMap(s=>s.items).map(i=>[norm(i.card),'1 '+i.card])).values()].join('\n');
   return msg.length?msg:['No Cardmarket listings found in that one.']}
 async function read(jobs){const st=$('st'),log=[];st.textContent='Getting ready…';const sample=await window.claude?.use?.('sample');if(!sample){st.textContent='Reading isn’t available in this view. Open the page signed in to Claude, or add sellers by hand.';return}
@@ -321,7 +352,7 @@ const PR=/[£€]\s*\d[\d.,]*|\d[\d.,]*[.,]\d\d\s*[£€](?!\s*\d)/g; // the bar
 const money=t=>{let v=t.replace(/[^\d.,]/g,'').replace(/[.,]$/,'');v=/[.,]\d\d$/.test(v)?v.slice(0,-3).replace(/[.,]/g,'')+'.'+v.slice(-2):v.replace(/[.,]/g,'');return +v};
 const labels=e=>[e,...e.querySelectorAll('*')].flatMap(x=>['aria-label','title','data-original-title','data-bs-original-title','data-bs-title','alt'].map(k=>x.getAttribute?.(k)).filter(Boolean)).map(t=>t.replace(/<[^>]*>/g,' ').trim());
 const words=e=>{const w=[],k=e.ownerDocument.createTreeWalker(e,4);while(k.nextNode())if(!/^(STYLE|SCRIPT)$/.test(k.currentNode.parentNode.tagName))w.push(k.currentNode.nodeValue);return w.join(' ').replace(/\s+/g,' ')};
-return d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorAll(Q)].filter(a=>a.textContent.trim()),items=[],done=new Set();
+const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorAll(Q)].filter(a=>a.textContent.trim()),items=[],done=new Set();
   for(const a of links){const h=a.getAttribute('href').split('?')[0];let e=a;
     // climb to the row: the largest block holding only this card and one listing
     while(e.parentElement&&e.parentElement.tagName!=='BODY'){const u=e.parentElement;if([...u.querySelectorAll(Q)].some(x=>x.getAttribute('href').split('?')[0]!==h))break;if(u.querySelector('h1'))break;
@@ -333,7 +364,20 @@ return d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorAll(
   let name=us.find(u=>ht.toLowerCase().startsWith(u.toLowerCase()))||(h1?.firstChild?.textContent||'').trim()||'';
   if(!name){const c={};us.forEach(u=>c[u]=(c[u]||0)+1);name=Object.keys(c).sort((x,y)=>c[y]-c[x])[0]||''}
   name=name.split(/\s/)[0];let cc='';const near=[h1,h1?.parentElement,h1?.parentElement?.parentElement].filter(Boolean);for(const n of near){for(const l of labels(n)){const f=CC[l.toLowerCase().replace(/^.*:\s*/,'')];if(f){cc=f;break}}if(cc)break}
-  const pg=words(d.body).match(/Page\s+(\d+)\s+of\s+(\d+)/i);return{name,country:cc,items,page:pg?[+pg[1],+pg[2]]:null}}
+  const pg=words(d.body).match(/Page\s+(\d+)\s+of\s+(\d+)/i);return{name,country:cc,items,page:pg?[+pg[1],+pg[2]]:null}},
+  // wizard results and the basket: many sellers on one page, each with a heading and then its cards
+  many=d=>{const Q='a[href*="/Products/Singles/"]',U='a[href*="/Users/"]',un=a=>decodeURIComponent((a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1]||''),us=[...d.querySelectorAll(U)].filter(un),out=new Map(),done=new Set(),nP=e=>(words(e).match(PR)||[]).length;
+    for(const a of d.querySelectorAll(Q)){if(!a.textContent.trim())continue;let e=a.closest('tr,[class*="article-row"],[data-article-id],li');if(!e||!nP(e)||e.querySelectorAll(U).length>1){e=a;while(!nP(e)&&e.parentElement&&e.parentElement!==d.body)e=e.parentElement;if(!nP(e)||[...e.querySelectorAll(Q)].some(x=>x.getAttribute('href')!==a.getAttribute('href')))continue}
+      if(done.has(e))continue;done.add(e);let u=[...e.querySelectorAll(U)].find(un);if(!u)for(const x of us){if(x.compareDocumentPosition(a)&4)u=x;else break}if(!u)continue;
+      const n=un(u),t=words(e).trim(),pr=t.match(PR),p=money(pr[0]);if(!(p>0))continue;const lb=labels(e),q=+(t.match(/^(\d{1,3})\s*[x×]?\s/i)||[])[1]||parseInt(e.querySelector('.item-count')?.textContent)||1;
+      if(!out.has(n)){let cc='',pro=false,k=u;for(let i=0;i<4&&k;i++,k=k.parentElement){if(i&&new Set([...k.querySelectorAll(U)].map(un)).size>1)break;for(const l of labels(k)){cc=cc||CC[l.toLowerCase().replace(/^.*:\s*/,'')]||'';if(/professional|powerseller/i.test(l))pro=true}}out.set(n,{name:n,country:cc,pro,items:[]})}
+      out.get(n).items.push({card:a.textContent.replace(/\s+/g,' ').trim(),price:p,eur:pr[0].includes('€'),qty:q,condition:t.match(/\b(MT|NM|EX|GD|LP|PL|PO)\b/)?.[1],language:lb.map(x=>LG[x]).find(Boolean)||'',foil:lb.some(x=>/^foil$/i.test(x))})}
+    const g=[...out.values()];if(!g.some(x=>x.pro))g.forEach(x=>x.pro=true);return g},
+  // where the app's buttons go: next page, cheapest first, and one rarity at a time
+  tools=(d,q)=>{const L=d.location,at=o=>{const u=new URL(L.href);for(const k in o)o[k]==null?u.searchParams.delete(k):u.searchParams.set(k,o[k]);return u.href},pg=q.page||[1,1];q.next=pg[0]<pg[1]?at({site:pg[0]+1}):'';
+    const cur=new URL(L.href).searchParams;q.cheap=cur.get('sortBy')==='price_asc'?'':at({sortBy:'price_asc',site:null});
+    q.splits=[...d.querySelectorAll('select[name="idRarity"] option')].filter(o=>+o.value>0).map(o=>[o.textContent.trim(),at({idRarity:o.value,sortBy:'price_asc',site:null})]);q.wl=cur.get('idWantslist')||'';q.search=cur.get('name')||'';return q};
+  return d=>{const w=d.location?.pathname||'';if(/wizard|shoppingcart/i.test(w))return{groups:many(d)};const q=one(d);if(d.location?.href.startsWith('http'))tools(d,q);else if(new Set(many(d).map(g=>g.name)).size>1&&!(q.name&&q.page))q.groups=many(d);return q}
 }
 const readDoc=makeReader(NAMES),parsePage=h=>readDoc(new DOMParser().parseFromString(h,'text/html'));
 // new prices replace a seller's old copies of the same cards; other cards stay, so split lists add up
@@ -342,7 +386,8 @@ function collected(x){let d;try{d=JSON.parse(x.slice(x.indexOf(':')+1))}catch{$(
   undoS=JSON.stringify(S);last='';const m=[],fr=new Set();for(const q of Array.isArray(d)?d:[]){const items=(q.i||[]).map(a=>({card:q.c[a[0]],price:a[1],qty:a[2],condition:a[3],language:a[4],foil:!!a[5],eur:!!a[6]}));if(!q.n||!items.length)continue;
    const e=S.sellers.find(x=>x.name.toLowerCase()===String(q.n).toLowerCase());refresh(e,items,true);fr.add(e?.name);m.push(...merge({sellers:[{name:q.n,country:q.k,items}]},fr))}
   $('st').textContent=m.join('\n')||'Nothing was collected yet.';fill();draw(true);toast(m.length+(m.length===1?' seller':' sellers')+' updated');return true}
-function pasted(html){let q;try{q=parsePage(html)}catch{return false}if(!q.items.length||!q.name)return false;
+function pasted(html){let q;try{q=parsePage(html)}catch{return false}
+  if(q.groups){undoS=JSON.stringify(S);const t=addWizard(q.groups);$('st').textContent=t;fill();draw(true);toast('Wizard result added',20000);$('wz').scrollIntoView();return true}if(!q.items.length||!q.name)return false;
   undoS=JSON.stringify(S);last='';const e=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());refresh(e,q.items);
   const m=merge({sellers:[q]},new Set([e?.name]));const s=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());
   if(q.page&&q.page[1]>1)m.push(`That was page ${q.page[0]} of ${q.page[1]}. Paste the other pages too.`);if(!s.country)m.push('Its country didn’t copy across, so set the country code below for the right postage.');
