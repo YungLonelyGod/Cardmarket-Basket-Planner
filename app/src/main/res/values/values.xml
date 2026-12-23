@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">Basket Planner</string>
+    <color name="mat">#0D5455</color>
+    <color name="hot">#FF9A4D</color>
+    <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:statusBarColor">@color/mat</item>
+        <item name="android:navigationBarColor">@color/mat</item>
+        <item name="android:colorAccent">@color/hot</item>
+    </style>
+</resources>

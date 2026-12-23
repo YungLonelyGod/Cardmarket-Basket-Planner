@@ -1,0 +1,26 @@
+# Basket Planner
+
+An Android app that works out the cheapest way to buy a list of Magic cards on Cardmarket, counting postage to the UK, VAT and the trustee fee, and shows which combinations of sellers cover your list.
+
+Unofficial, and not connected with Cardmarket.
+
+## Install
+
+Open the latest release on your phone, download `basket-planner.apk` and open it. Later versions install over the top and keep your saved lists.
+
+## Use
+
+1. Type or paste your cards into the wants list on the Planner tab.
+2. On the Cardmarket tab, sign in and open your wants list.
+3. Tap the blue number beside a seller. Every page you open is added to the planner.
+4. Go back to the Planner tab for the best split.
+
+The app only reads seller pages you open yourself. Your lists stay on the phone.
+
+## How it is put together
+
+- `app/src/main/assets/index.html`: the planner, including the postage table (read from Cardmarket's calculator on 23 Dec 2026)
+- `MainActivity.java`: the two tabs and the step that passes seller pages to the planner
+- `.github/workflows/build-apk.yml`: builds the APK and makes a release on every push to `main`
+
+`app/debug.keystore` is a test signing key kept here so updates install over each other. It is public, so only install APKs from this repository's releases, and use a private key if you ever publish to a store.
