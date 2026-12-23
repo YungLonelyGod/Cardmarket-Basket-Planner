@@ -55,10 +55,14 @@ public class MainActivity extends Activity {
     private static final String PLANNER = "https://" + HOST + "/index.html";
     private static final String MARKET = "https://www.cardmarket.com/en/Magic/Wants";
     private static final String DETAILS =
-            "(function(){var e=document.querySelector('a[href*=\"/Products/Singles/\"]')||document.querySelector('main')||document.body;"
-            + "for(var i=0;i<7&&e&&e.parentElement&&e.outerHTML.length<4000;i++)e=e.parentElement;"
+            "(function(){function up(e,m){for(var i=0;i<7&&e&&e.parentElement&&e.outerHTML.length<m;i++)e=e.parentElement;"
+            + "return e?e.outerHTML.slice(0,7000):'none'}"
+            + "var w=/\\/wants\\/\\d+/i.test(location.pathname),b=document.querySelectorAll('input[type=checkbox]');"
+            + "var e=w&&b.length?b[Math.min(2,b.length-1)]:document.querySelector('a[href*=\"/Products/Singles/\"]')"
+            + "||document.querySelector('main')||document.body;"
             + "var h=document.querySelector('h1');return 'CMHELP '+location.pathname+'\\n'"
-            + "+(h?h.outerHTML:'no h1').slice(0,1500)+'\\n'+(e?e.outerHTML:'no card links').slice(0,7000)})()";
+            + "+(h?h.outerHTML:'no h1').slice(0,1500)+'\\n'+up(e,w?1500:4000)"
+            + "+(w?'\\n'+up(document.querySelector('a[href*=\"/Offers/Singles\"]'),800):'')})()";
 
     private static final int SAVE_BACKUP = 1;
     private static final int OPEN_BACKUP = 2;
@@ -81,6 +85,9 @@ public class MainActivity extends Activity {
     private Button cheap;
     private Button check;
     private Button split;
+    private Button useList;
+    private Button addList;
+    private String wantsJson;
     private String nextUrl = "";
     private String cheapUrl = "";
     private String seller = "";
@@ -214,7 +221,12 @@ public class MainActivity extends Activity {
             pause.setText(paused ? "Resume" : "Pause");
             collect();
         });
-        for (Button b : new Button[] {next, cheap, check, split, help, pause}) row.addView(b);
+        useList = tab("Use this list");
+        useList.setTextColor(getColor(R.color.hot));
+        useList.setOnClickListener(v -> sendWants("use"));
+        addList = tab("Add to my list");
+        addList.setOnClickListener(v -> sendWants("add"));
+        for (Button b : new Button[] {useList, addList, next, cheap, check, split, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -227,7 +239,7 @@ public class MainActivity extends Activity {
         nextUrl = "";
         cheapUrl = "";
         splits = new JSONArray();
-        for (Button b : new Button[] {next, cheap, check, split, help}) b.setVisibility(View.GONE);
+        for (Button b : new Button[] {useList, addList, next, cheap, check, split, help}) b.setVisibility(View.GONE);
         help.setText("Copy details");
     }
 
@@ -452,15 +464,34 @@ public class MainActivity extends Activity {
         String low = path == null ? "" : path.toLowerCase(java.util.Locale.ROOT);
         boolean wizard = low.contains("wizard");
         boolean list = low.contains("/users/") && low.contains("/offers/singles");
-        if (reader == null || !(wizard || list)) {
-            status.setText("Tap the blue number beside a seller, or open a shopping wizard result.");
+        boolean wants = !wizard && low.matches(".*/wants/\\d+.*");
+        if (reader == null || !(wizard || list || wants)) {
+            status.setText("Open one of your wants lists to copy its cards to the planner.");
             return;
         }
         market.evaluateJavascript(reader, found -> {
             // evaluateJavascript hands back JSON, which is safe to pass on as a literal
             String json = found == null ? "null" : found.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+            if (wants) {
+                wantsJson = json;
+                sendWants("ask");
+                return;
+            }
             planner.evaluateJavascript("window.plannerCollect(" + json + ")",
                     value -> report(url, wizard, object(found), object(unquote(value))));
+        });
+    }
+
+    private void sendWants(String mode) {
+        planner.evaluateJavascript("window.plannerWants(" + wantsJson + ",'" + mode + "')", value -> {
+            JSONObject result = object(unquote(value));
+            String text = result == null ? "" : result.optString("text");
+            boolean ask = result != null && result.optBoolean("ask");
+            useList.setVisibility(ask ? View.VISIBLE : View.GONE);
+            addList.setVisibility(ask ? View.VISIBLE : View.GONE);
+            help.setVisibility(text.isEmpty() ? View.VISIBLE : View.GONE);
+            status.setText(text.isEmpty() ? "Couldn’t read this wants list. Tap Copy details."
+                    : ask ? text : text + " Tap the blue number beside a seller.");
         });
     }
 

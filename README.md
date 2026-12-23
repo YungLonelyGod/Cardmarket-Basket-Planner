@@ -10,8 +10,8 @@ Open the latest release on your phone, download `basket-planner.apk` and open it
 
 ## Use
 
-1. Type or paste your cards into the wants list on the Planner tab.
-2. On the Cardmarket tab, sign in and open your wants list.
+1. On the Cardmarket tab, sign in.
+2. Open one of your wants lists. Its cards are copied to the planner. (You can also type or paste cards on the Planner tab.)
 3. Tap the blue number beside a seller, then **Cheapest first**. Tap **Next page** until the count matches the blue number, and **Check missing** for any stragglers.
 4. Run Cardmarket's shopping wizard on the same list and open its results, to compare them with your plan and add its sellers to the mix.
 5. Go back to the Planner tab for the best split.
