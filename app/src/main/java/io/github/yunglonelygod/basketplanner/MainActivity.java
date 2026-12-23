@@ -6,15 +6,19 @@ import android.content.ActivityNotFoundException;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
+import android.graphics.Bitmap;
 import android.graphics.Color;
 import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
+import android.os.SystemClock;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
 import android.webkit.JavascriptInterface;
+import android.webkit.RenderProcessGoneDetail;
+import android.webkit.WebResourceError;
 import android.webkit.WebResourceRequest;
 import android.webkit.WebResourceResponse;
 import android.webkit.WebSettings;
@@ -49,7 +53,14 @@ public class MainActivity extends Activity {
 
     private WebView planner;
     private WebView market;
+    private FrameLayout panes;
     private LinearLayout marketPane;
+    private Button back;
+    private Button forward;
+    private Button reload;
+    private String lastUrl = MARKET;
+    private boolean loading;
+    private boolean failed;
     private TextView status;
     private Button pause;
     private Button help;
@@ -64,6 +75,7 @@ public class MainActivity extends Activity {
     private JSONArray missing = new JSONArray();
     private final Set<String> tried = new HashSet<>();
     private int retries;
+    private long recoveredAt = -3000;
     private Button plannerTab;
     private Button marketTab;
     private String reader;
@@ -75,7 +87,7 @@ public class MainActivity extends Activity {
         super.onCreate(state);
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        FrameLayout panes = new FrameLayout(this);
+        panes = new FrameLayout(this);
         root.addView(panes, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
 
         planner = new WebView(this);
@@ -84,9 +96,8 @@ public class MainActivity extends Activity {
 
         marketPane = new LinearLayout(this);
         marketPane.setOrientation(LinearLayout.VERTICAL);
-        market = new WebView(this);
-        setUpMarket();
-        marketPane.addView(market, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        marketPane.addView(browserBar());
+        addMarket();
         marketPane.addView(statusBar());
         panes.addView(marketPane);
 
@@ -103,6 +114,59 @@ public class MainActivity extends Activity {
         setContentView(root);
         show(false);
         planner.loadUrl(PLANNER);
+    }
+
+    /** Goes between the browser buttons and the status bar. */
+    private void addMarket() {
+        market = new WebView(this);
+        setUpMarket();
+        marketPane.addView(market, 1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+    }
+
+    private View browserBar() {
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackgroundColor(getColor(R.color.mat));
+        back = icon("\u2190", "Back");
+        back.setOnClickListener(v -> {
+            if (market.canGoBack()) market.goBack();
+        });
+        forward = icon("\u2192", "Forward");
+        forward.setOnClickListener(v -> {
+            if (market.canGoForward()) market.goForward();
+        });
+        reload = icon("\u21BB", "Refresh");
+        reload.setOnClickListener(v -> {
+            if (loading) market.stopLoading();
+            else if (failed || market.getUrl() == null) market.loadUrl(lastUrl);
+            else market.reload();
+        });
+        Button wants = tab("Wants lists");
+        wants.setOnClickListener(v -> market.loadUrl(MARKET));
+        for (Button b : new Button[] {back, forward, reload}) {
+            bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1f));
+        }
+        bar.addView(wants, new LinearLayout.LayoutParams(0, dp(48), 2f));
+        browserState();
+        return bar;
+    }
+
+    private Button icon(String glyph, String label) {
+        Button b = tab(glyph);
+        b.setTextSize(22);
+        b.setPadding(0, 0, 0, 0);
+        b.setContentDescription(label);
+        return b;
+    }
+
+    private void browserState() {
+        boolean b = market != null && market.canGoBack();
+        boolean f = market != null && market.canGoForward();
+        back.setEnabled(b);
+        back.setAlpha(b ? 1f : 0.4f);
+        forward.setEnabled(f);
+        forward.setAlpha(f ? 1f : 0.4f);
+        reload.setText(loading ? "\u2715" : "\u21BB");
+        reload.setContentDescription(loading ? "Stop" : "Refresh");
     }
 
     private View statusBar() {
@@ -227,6 +291,34 @@ public class MainActivity extends Activity {
         show(true);
     }
 
+    /**
+     * A web page can crash the process that draws it, and both tabs share that process.
+     * Android calls this once per tab, so the first call rebuilds both and the second finds nothing to do.
+     */
+    private void recover() {
+        long now = SystemClock.elapsedRealtime();
+        if (now - recoveredAt < 3000) return;
+        recoveredAt = now;
+        WebView oldPlanner = planner;
+        WebView oldMarket = market;
+        panes.removeView(oldPlanner);
+        marketPane.removeView(oldMarket);
+        oldPlanner.destroy();
+        oldMarket.destroy();
+        reader = null;
+        loading = false;
+        failed = true; // so refresh reopens the last page
+        planner = new WebView(this);
+        setUpPlanner();
+        panes.addView(planner, 0);
+        planner.loadUrl(PLANNER); // the lists are saved, so nothing is lost
+        addMarket();
+        clearTools();
+        browserState();
+        show(marketPane.getVisibility() == View.VISIBLE);
+        status.setText("Cardmarket crashed. Tap refresh to reopen the page.");
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private void setUpPlanner() {
         WebSettings s = planner.getSettings();
@@ -259,6 +351,12 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                recover();
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 view.evaluateJavascript("window.plannerReader()", value -> reader = unquote(value));
             }
@@ -282,9 +380,44 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageStarted(WebView view, String url, Bitmap favicon) {
+                loading = true;
+                failed = false;
+                if (isMarket(Uri.parse(url))) lastUrl = url;
+                clearTools();
+                status.setText("Loading…");
+                browserState();
+            }
+
+            @Override
+            public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
+                browserState();
+            }
+
+            @Override
+            public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
+                if (request.isForMainFrame()) failed = true;
+            }
+
+            @Override
+            public boolean onRenderProcessGone(WebView view, RenderProcessGoneDetail detail) {
+                recover();
+                return true;
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
+                loading = false;
                 retries = 0;
-                view.postDelayed(MainActivity.this::collect, 400);
+                browserState();
+                if (failed) {
+                    clearTools();
+                    status.setText("That page didn’t load. Tap refresh to try again.");
+                    return;
+                }
+                view.postDelayed(() -> {
+                    if (!loading && view == market) collect();
+                }, 400);
             }
         });
     }
@@ -326,7 +459,10 @@ public class MainActivity extends Activity {
                 status.setText(result.optString("text") + " See the Planner tab.");
             } else if (retries++ < 6) {
                 status.setText("Waiting for the wizard’s results…");
-                market.postDelayed(this::collect, 2500); // the results can arrive after the page
+                WebView now = market;
+                now.postDelayed(() -> {
+                    if (!loading && now == market) collect();
+                }, 2500); // the results can arrive after the page
             } else {
                 status.setText("No wizard result read. If one is showing, tap Copy details.");
                 help.setVisibility(View.VISIBLE);
