@@ -29,7 +29,6 @@ import android.widget.Button;
 import android.widget.FrameLayout;
 import android.widget.HorizontalScrollView;
 import android.widget.LinearLayout;
-import android.widget.PopupMenu;
 import android.widget.TextView;
 import android.widget.Toast;
 
@@ -91,16 +90,14 @@ public class MainActivity extends Activity {
     private Button pause;
     private Button help;
     private Button next;
-    private Button cheap;
+    private Button flip;
     private Button check;
-    private Button split;
     private Button useList;
     private Button addList;
     private String wantsJson;
     private String nextUrl = "";
-    private String cheapUrl = "";
+    private String flipUrl = "";
     private String seller = "";
-    private JSONArray splits = new JSONArray();
     private JSONArray missing = new JSONArray();
     private final Set<String> tried = new HashSet<>();
     private int retries;
@@ -224,12 +221,10 @@ public class MainActivity extends Activity {
         next = tab("Next page");
         next.setTextColor(getColor(R.color.hot));
         next.setOnClickListener(v -> go(nextUrl));
-        cheap = tab("Cheapest first");
-        cheap.setOnClickListener(v -> go(cheapUrl));
+        flip = tab("Start from Z");
+        flip.setOnClickListener(v -> go(flipUrl));
         check = tab("Check missing");
         check.setOnClickListener(v -> checkMissing());
-        split = tab("By rarity");
-        split.setOnClickListener(v -> chooseSplit());
         help = tab("Copy details");
         help.setOnClickListener(v -> market.evaluateJavascript(DETAILS, value -> {
             copy(unquote(value));
@@ -246,7 +241,7 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants("use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants("add"));
-        for (Button b : new Button[] {useList, addList, next, cheap, check, split, help, pause}) row.addView(b);
+        for (Button b : new Button[] {useList, addList, next, flip, check, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -257,9 +252,8 @@ public class MainActivity extends Activity {
 
     private void clearTools() {
         nextUrl = "";
-        cheapUrl = "";
-        splits = new JSONArray();
-        for (Button b : new Button[] {useList, addList, next, cheap, check, split, help}) b.setVisibility(View.GONE);
+        flipUrl = "";
+        for (Button b : new Button[] {useList, addList, next, flip, check, help}) b.setVisibility(View.GONE);
         help.setText("Copy details");
     }
 
@@ -291,19 +285,6 @@ public class MainActivity extends Activity {
         for (int i = 0; i < missing.length(); i++) if (!tried.contains(missing.optString(i))) left++;
         check.setText("Check missing (" + left + ")");
         check.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
-    }
-
-    private void chooseSplit() {
-        PopupMenu menu = new PopupMenu(this, split);
-        for (int i = 0; i < splits.length(); i++) {
-            JSONArray one = splits.optJSONArray(i);
-            if (one == null) continue;
-            menu.getMenu().add(one.optString(0)).setOnMenuItemClickListener(item -> {
-                go(one.optString(1));
-                return true;
-            });
-        }
-        menu.show();
     }
 
     private Button tab(String text) {
@@ -421,7 +402,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 if (isMarket(request.getUrl())) {
-                    String sorted = cheapestFirst(request.getUrl());
+                    String sorted = byName(request.getUrl());
                     if (sorted == null || request.isRedirect()) return false;
                     view.loadUrl(sorted);
                     return true;
@@ -494,11 +475,12 @@ public class MainActivity extends Activity {
             return;
         }
         String low = path == null ? "" : path.toLowerCase(java.util.Locale.ROOT);
-        boolean wizard = low.contains("wizard");
+        boolean wizard = low.matches(".*/shoppingwizard/results/.+");
         boolean list = low.contains("/users/") && low.contains("/offers/singles");
-        boolean wants = !wizard && low.matches(".*/wants/\\d+.*");
+        boolean wants = low.matches(".*/wants/\\d+.*");
         if (reader == null || !(wizard || list || wants)) {
-            status.setText("Open one of your wants lists to copy its cards to the planner.");
+            status.setText(low.contains("shoppingwizard") ? "Run the wizard, or open one of your past results, to compare it with your plan."
+                    : "Open one of your wants lists to copy its cards to the planner.");
             return;
         }
         market.evaluateJavascript(reader, found -> {
@@ -514,12 +496,12 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** The blue number beside a seller opens their list in Cardmarket's own order; ask for cheapest first instead. */
-    private static String cheapestFirst(Uri url) {
+    /** A list filtered by a wants list is only in a sensible order, and only shown whole, when sorted by name. */
+    private static String byName(Uri url) {
         String path = url.getPath();
         if (path == null || !path.contains("/Offers/Singles") || url.getQueryParameter("idWantslist") == null
                 || url.getQueryParameter("sortBy") != null) return null;
-        return url.buildUpon().appendQueryParameter("sortBy", "price_asc").build().toString();
+        return url.buildUpon().encodedQuery("sortBy=name_asc&" + url.getEncodedQuery()).build().toString();
     }
 
     private void rememberList(String url) {
@@ -577,12 +559,11 @@ public class MainActivity extends Activity {
         }
         if (page != null && search.isEmpty()) {
             nextUrl = page.optString("next");
-            cheapUrl = page.optString("cheap");
-            splits = page.optJSONArray("splits") == null ? new JSONArray() : page.optJSONArray("splits");
-            boolean many = !nextUrl.isEmpty();
-            next.setVisibility(many ? View.VISIBLE : View.GONE);
-            cheap.setVisibility(many && !cheapUrl.isEmpty() ? View.VISIBLE : View.GONE);
-            split.setVisibility(many && splits.length() > 0 ? View.VISIBLE : View.GONE);
+            JSONArray other = page.optJSONArray("flip");
+            flipUrl = other == null ? "" : other.optString(1);
+            if (other != null) flip.setText(other.optString(0));
+            next.setVisibility(nextUrl.isEmpty() ? View.GONE : View.VISIBLE);
+            flip.setVisibility(flipUrl.isEmpty() ? View.GONE : View.VISIBLE);
         }
         showMissing();
     }
