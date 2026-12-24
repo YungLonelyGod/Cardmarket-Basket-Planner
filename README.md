@@ -18,8 +18,9 @@ Open the latest release on your phone, download `basket-planner.apk` and open it
    Wizard results and your basket also show what each seller really charges for postage, which can be well under Cardmarket's public rates. The planner remembers it.
 5. Under **Cards worth checking** on the Compare tab, open your dearest cards. Each card's page lists small and private sellers too.
 6. Go back to the Planner tab for the best split.
+7. Tap **Start buying**. Each seller's page opens with the copies to buy highlighted. You add each card yourself, and the app ticks it off and offers the next seller. Open your basket at the end to check nothing is missing.
 
-The app only reads seller pages you open yourself. Your lists are kept on the phone. Card names are sent to [Scryfall](https://scryfall.com), without quantities or anything about you, to look up what each card usually costs on Cardmarket.
+The app only reads pages you open yourself, and never adds anything to your basket. Your lists are kept on the phone. Card names are sent to [Scryfall](https://scryfall.com), without quantities or anything about you, to look up what each card usually costs on Cardmarket.
 
 ## How it is put together
 

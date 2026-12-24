@@ -57,6 +57,7 @@ public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net"; // reserved by Google for in-app pages
     private static final String PLANNER = "https://" + HOST + "/index.html";
     private static final String MARKET = "https://www.cardmarket.com/en/Magic/Wants";
+    private static final String BASKET = "https://www.cardmarket.com/en/Magic/ShoppingCart";
     private static final String DETAILS =
             "(function(){function up(e,m){for(var i=0;i<7&&e&&e.parentElement&&e.outerHTML.length<m;i++)e=e.parentElement;"
             + "return e?e.outerHTML.slice(0,7000):'none'}"
@@ -110,6 +111,14 @@ public class MainActivity extends Activity {
         String anyUrl = "";
         String limitUrl = "";
         String limitLabel = "";
+        String buy; // the seller being bought from, if this is the buying tab
+        String buySent = "";
+        int poll;
+        String findUrl = "";
+        String findLabel = "";
+        String nextSeller = "";
+        String nextSellerLabel = "";
+        boolean toBasket;
         final Set<String> tried = new HashSet<>();
 
         Tab(String url) {
@@ -117,7 +126,8 @@ public class MainActivity extends Activity {
         }
 
         void clearTools() {
-            ask = help = done = filtered = false;
+            ask = help = done = filtered = toBasket = false;
+            findUrl = nextSeller = "";
             nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = anyUrl = limitUrl = "";
         }
     }
@@ -149,6 +159,9 @@ public class MainActivity extends Activity {
     private volatile String limits = ""; // price limits: euros for the address, pounds to show
     private Button anyPrice;
     private Button limit;
+    private Button find;
+    private Button nextSeller;
+    private Button basket;
     private Button check;
     private Button useList;
     private Button addList;
@@ -280,6 +293,11 @@ public class MainActivity extends Activity {
             found.title = name(url, null);
             if (found.web != null) found.web.loadUrl(url);
         }
+        if (found != null && found.buy != null && isSeller(url)) { // opened to look at, not to buy from
+            found.buy = null;
+            found.url = url;
+            if (found.web != null) found.web.loadUrl(url);
+        }
         Tab t = found != null ? found : add(url);
         if (front) {
             select(t);
@@ -295,6 +313,7 @@ public class MainActivity extends Activity {
         for (Tab x : tabs) if (x.web != null) x.web.setVisibility(x == t ? View.VISIBLE : View.GONE);
         drawChips();
         render();
+        if (t.buy != null && !t.loading) poll(t, t.visit, ++t.poll);
     }
 
     /** Makes the tab's page if it has none, and drops the one used longest ago if too many are loaded. */
@@ -372,7 +391,7 @@ public class MainActivity extends Activity {
 
     private void saveTabs() {
         JSONArray all = new JSONArray();
-        for (Tab t : tabs) all.put(new JSONArray().put(t.url).put(t.title));
+        for (Tab t : tabs) all.put(new JSONArray().put(t.url).put(t.title).put(t.buy == null ? "" : t.buy));
         getPreferences(MODE_PRIVATE).edit().putString("tabs", all.toString()).putInt("cur", tabs.indexOf(cur)).apply();
     }
 
@@ -384,6 +403,7 @@ public class MainActivity extends Activity {
                 if (one == null || !isMarket(Uri.parse(one.optString(0)))) continue;
                 Tab t = new Tab(one.optString(0));
                 t.title = one.optString(1);
+                if (!one.optString(2).isEmpty()) t.buy = one.optString(2);
                 tabs.add(t);
             }
         } catch (JSONException ignored) {
@@ -456,6 +476,8 @@ public class MainActivity extends Activity {
         rules.setText(cur.filtered ? "No filters" : "Use my rules");
         nextCard.setText(cur.cardLabel);
         limit.setText(cur.limitLabel);
+        find.setText(cur.findLabel);
+        nextSeller.setText(cur.nextSellerLabel);
         uk.setText(cur.ukLabel);
         help.setText("Copy details");
         int left = 0;
@@ -463,7 +485,7 @@ public class MainActivity extends Activity {
         check.setText("Check missing (" + left + ")");
         visible(useList, cur.ask);
         visible(addList, cur.ask);
-        visible(doneBack, cur.done);
+        visible(doneBack, cur.done && cur.buy == null);
         visible(nextCard, !cur.cardUrl.isEmpty());
         visible(uk, !cur.ukUrl.isEmpty());
         visible(next, !cur.nextUrl.isEmpty());
@@ -471,7 +493,11 @@ public class MainActivity extends Activity {
         visible(rules, !cur.rulesUrl.isEmpty());
         visible(anyPrice, !cur.anyUrl.isEmpty());
         visible(limit, !cur.limitUrl.isEmpty());
-        visible(check, left > 0 && isSeller(cur.url) && !cur.loading);
+        visible(find, !cur.findUrl.isEmpty());
+        visible(nextSeller, !cur.nextSeller.isEmpty());
+        nextSeller.setTextColor(cur.done ? getColor(R.color.hot) : Color.WHITE);
+        visible(basket, cur.toBasket);
+        visible(check, cur.buy == null && left > 0 && isSeller(cur.url) && !cur.loading);
         visible(help, cur.help);
     }
 
@@ -513,6 +539,14 @@ public class MainActivity extends Activity {
             planner.evaluateJavascript("window.plannerWhole(" + url.contains("maxPrice=") + ")", null);
             go(url);
         });
+        find = tab("Find");
+        find.setTextColor(getColor(R.color.hot));
+        find.setOnClickListener(v -> go(cur.findUrl));
+        nextSeller = tab("Next seller");
+        nextSeller.setOnClickListener(v -> startBuying(cur.nextSeller));
+        basket = tab("Open basket");
+        basket.setTextColor(getColor(R.color.hot));
+        basket.setOnClickListener(v -> openBasket());
         doneBack = tab("Close, back to list");
         doneBack.setTextColor(getColor(R.color.hot));
         doneBack.setOnClickListener(v -> {
@@ -546,7 +580,7 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants(cur, "use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants(cur, "add"));
-        for (Button b : new Button[] {useList, addList, anyPrice, doneBack, nextCard, next, check, limit, flip, uk, rules, help, pause}) row.addView(b);
+        for (Button b : new Button[] {useList, addList, anyPrice, find, nextSeller, basket, doneBack, nextCard, next, check, limit, flip, uk, rules, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -559,6 +593,92 @@ public class MainActivity extends Activity {
         if (url == null || url.isEmpty() || cur.web == null || !isMarket(Uri.parse(url))) return;
         say(cur, "Opening…");
         cur.web.loadUrl(url);
+    }
+
+    /** Opens a seller from the plan in the one buying tab. Adding cards is left to the person. */
+    private void startBuying(String seller) {
+        planner.evaluateJavascript("window.plannerBuy(" + JSONObject.quote(seller) + ")", value -> {
+            JSONObject o = object(unquote(value));
+            String url = o == null ? "" : o.optString("url");
+            if (!isMarket(Uri.parse(url))) return;
+            Tab t = null;
+            for (Tab x : tabs) if (x.buy != null) t = x;
+            if (t == null) t = add(url);
+            t.buy = o.optString("seller");
+            t.url = url;
+            t.title = t.buy;
+            t.failed = false;
+            t.clearTools();
+            t.status = "Opening…";
+            t.loading = true; // the old page's cards must not be read as the new seller's
+            if (t.web != null) t.web.loadUrl(url);
+            cur = t;
+            show(true);
+        });
+    }
+
+    private void openBasket() {
+        for (Tab t : tabs) {
+            if (path(t.url).equalsIgnoreCase(path(BASKET))) {
+                if (t.web != null) t.web.loadUrl(BASKET); // what was in it has changed
+                select(t);
+                return;
+            }
+        }
+        select(add(BASKET));
+    }
+
+    /** Marks the copies to buy on the open seller's page. */
+    private void mark(Tab t, String url) {
+        planner.evaluateJavascript("window.plannerBuy(" + JSONObject.quote(t.buy) + ")", value -> {
+            if (t.web == null || t.buy == null || !url.equals(t.web.getUrl())) return;
+            JSONObject o = object(unquote(value));
+            if (o == null) { // buying was started over
+                t.buy = null;
+                collect(t);
+                return;
+            }
+            t.web.evaluateJavascript(o.optString("script"), done -> {
+                t.buySent = "";
+                if (!"\"ok\"".equals(done)) say(t, "Couldn’t mark the cards on this page. The Planner tab lists what to buy.");
+                poll(t, t.visit, ++t.poll);
+            });
+        });
+    }
+
+    /** While the buying tab is on screen, notices which cards the person has added. Loads nothing. */
+    private void poll(Tab t, int visit, int turn) {
+        if (t.web == null || t.buy == null || t != cur || visit != t.visit || turn != t.poll
+                || marketPane.getVisibility() != View.VISIBLE) return;
+        t.web.evaluateJavascript("window.__bpBuy?window.__bpBuy():null", found -> {
+            if (t.web == null || t.buy == null || visit != t.visit || turn != t.poll) return;
+            if (found != null && !"null".equals(found) && !found.equals(t.buySent)) {
+                t.buySent = found;
+                planner.evaluateJavascript("window.plannerBought(" + JSONObject.quote(t.buy) + "," + literal(found) + ")",
+                        value -> bought(t, visit, object(unquote(value))));
+            }
+            t.web.postDelayed(() -> poll(t, visit, turn), 800);
+        });
+    }
+
+    private void bought(Tab t, int visit, JSONObject o) {
+        if (o == null || t.web == null || t.buy == null || visit != t.visit) return;
+        boolean was = t.done;
+        t.done = o.optBoolean("done");
+        t.nextUrl = o.optString("page");
+        JSONArray f = o.optJSONArray("find");
+        t.findLabel = f == null ? "" : f.optString(0);
+        t.findUrl = f == null ? "" : f.optString(1);
+        t.nextSeller = o.optString("next");
+        t.nextSellerLabel = "Next seller (" + o.optInt("left") + " left)";
+        t.toBasket = o.optBoolean("basket");
+        say(t, o.optString("text"));
+        if (was != t.done) drawChips();
+    }
+
+    /** evaluateJavascript hands back JSON, which is safe to pass on as a literal. */
+    private static String literal(String json) {
+        return json == null ? "null" : json.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
     }
 
     private void checkMissing() {
@@ -815,13 +935,17 @@ public class MainActivity extends Activity {
     private void collect(Tab t) {
         t.clearTools();
         String url = t.web.getUrl();
-        if (paused) {
+        if (paused && t.buy == null) {
             say(t, "Paused. Pages are not being added.");
             return;
         }
         String title = t.web.getTitle();
         if (title != null && title.startsWith("Just a moment")) {
             say(t, "Cardmarket is checking your browser. Finish its check to go on.");
+            return;
+        }
+        if (t.buy != null && isSeller(url) && name(url, null).equalsIgnoreCase(t.buy)) {
+            mark(t, url);
             return;
         }
         String low = path(url).toLowerCase(Locale.ROOT);
@@ -834,8 +958,7 @@ public class MainActivity extends Activity {
             return;
         }
         t.web.evaluateJavascript(reader, found -> {
-            // evaluateJavascript hands back JSON, which is safe to pass on as a literal
-            String json = found == null ? "null" : found.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+            String json = literal(found);
             if (wants) {
                 t.wantsJson = json;
                 sendWants(t, "ask");
@@ -1076,6 +1199,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openMarket() {
             runOnUiThread(() -> show(true));
+        }
+
+        /** Starts, or goes on with, buying the plan at one seller. */
+        @JavascriptInterface
+        public void buy(String seller) {
+            runOnUiThread(() -> startBuying(seller));
         }
 
         /** The planner's rules as Cardmarket filter settings, or nothing. */
