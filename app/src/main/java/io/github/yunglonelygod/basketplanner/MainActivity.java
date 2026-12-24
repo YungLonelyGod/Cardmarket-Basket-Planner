@@ -85,6 +85,8 @@ public class MainActivity extends Activity {
         String title = "";
         String status = "";
         boolean loading;
+        boolean read;
+        int visit;
         boolean failed;
         boolean toSellers;
         boolean ask;
@@ -715,7 +717,8 @@ public class MainActivity extends Activity {
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
                 if (view != t.web) return;
                 t.loading = true;
-                t.failed = false;
+                t.failed = t.read = false;
+                t.visit++;
                 if (isMarket(Uri.parse(url))) t.url = url;
                 t.clearTools();
                 t.title = name(url, null);
@@ -740,10 +743,19 @@ public class MainActivity extends Activity {
             }
 
             @Override
+            public void onPageCommitVisible(WebView view, String url) {
+                if (view == t.web && (isSeller(url) || isCard(url))) early(t, view, t.visit, 60);
+            }
+
+            @Override
             public void onPageFinished(WebView view, String url) {
                 if (view != t.web) return;
                 t.loading = false;
                 t.retries = 0;
+                if (t.read && !t.failed && !t.help) {
+                    if (t == cur) render();
+                    return;
+                }
                 if (t.failed) {
                     t.toSellers = false;
                     t.clearTools();
@@ -770,6 +782,27 @@ public class MainActivity extends Activity {
         if (b.toLowerCase(Locale.ROOT).contains("/login") || a.equals(b)) return false;
         if (isList(from)) return !b.startsWith(a + "/") && !b.matches("(?i).*/wants");
         return a.matches("(?i).*/(shoppingwizard/results/.+|shoppingcart)") && (isSeller(to) || isCard(to) || b.matches("(?i).*/users/.+"));
+    }
+
+    /** Reads the cards as soon as they are all there, without waiting for pictures and adverts. */
+    private void early(Tab t, WebView view, int visit, int tries) {
+        view.postDelayed(() -> {
+            if (view != t.web || visit != t.visit || !t.loading || t.failed || tries == 0) return;
+            String title = view.getTitle();
+            if (title != null && title.startsWith("Just a moment")) return; // read once the check is over
+            view.evaluateJavascript("document.readyState", state -> {
+                if (view != t.web || visit != t.visit || !t.loading || t.failed) return;
+                if (state == null || state.contains("loading")) {
+                    early(t, view, visit, tries - 1);
+                    return;
+                }
+                t.loading = false;
+                t.read = true;
+                t.title = name(view.getUrl(), view.getTitle());
+                drawChips();
+                collect(t);
+            });
+        }, 250);
     }
 
     private void again(Tab t, WebView view, int delay) {
