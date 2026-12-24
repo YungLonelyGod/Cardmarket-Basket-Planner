@@ -12,6 +12,7 @@ import android.graphics.Typeface;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.SystemClock;
+import android.text.TextUtils;
 import android.util.AtomicFile;
 import android.view.Gravity;
 import android.view.View;
@@ -45,10 +46,13 @@ import java.io.IOException;
 import java.io.InputStream;
 import java.io.OutputStream;
 import java.nio.charset.StandardCharsets;
+import java.util.ArrayList;
 import java.util.HashSet;
+import java.util.List;
+import java.util.Locale;
 import java.util.Set;
 
-/** Two tabs: the planner (a bundled page) and Cardmarket (the real site). Seller pages the person opens are read into the planner. */
+/** Two views: the planner (a bundled page) and Cardmarket (the real site, in browser tabs). Pages the person opens there are read into the planner. */
 public class MainActivity extends Activity {
     private static final String HOST = "appassets.androidplatform.net"; // reserved by Google for in-app pages
     private static final String PLANNER = "https://" + HOST + "/index.html";
@@ -72,44 +76,78 @@ public class MainActivity extends Activity {
     private static final int SAVE_BACKUP = 1;
     private static final int OPEN_BACKUP = 2;
 
+    private static final int LIVE = 6; // pages kept loaded; older ones reload when chosen
+
+    /** One browser tab. Its page is only built when first shown, and may be dropped again to save memory. */
+    private static class Tab {
+        WebView web;
+        String url;
+        String title = "";
+        String status = "";
+        boolean loading;
+        boolean failed;
+        boolean toSellers;
+        boolean ask;
+        boolean help;
+        boolean done;
+        boolean filtered;
+        int retries;
+        long used;
+        String wantsJson;
+        String nextUrl = "";
+        String flipUrl = "";
+        String flipLabel = "";
+        String rulesUrl = "";
+        String cardUrl = "";
+        String cardLabel = "";
+        String ukUrl = "";
+        String ukLabel = "";
+        String seller = "";
+        JSONArray missing = new JSONArray();
+        final Set<String> tried = new HashSet<>();
+
+        Tab(String url) {
+            this.url = url;
+        }
+
+        void clearTools() {
+            ask = help = done = filtered = false;
+            nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = "";
+        }
+    }
+
+    private final List<Tab> tabs = new ArrayList<>();
+    private Tab cur;
     private String backup;
     private WebView planner;
-    private WebView market;
     private FrameLayout panes;
+    private FrameLayout webs;
     private LinearLayout marketPane;
+    private LinearLayout chips;
+    private HorizontalScrollView chipScroll;
     private Button back;
     private Button forward;
     private Button reload;
     private Button thisList;
     private String listUrl;
-    private boolean toSellers;
-    private String lastUrl = MARKET;
-    private boolean loading;
-    private boolean failed;
     private TextView status;
     private Button pause;
     private Button help;
+    private Button doneBack;
+    private Button nextCard;
+    private Button uk;
     private Button next;
     private Button flip;
     private Button rules;
-    private String rulesUrl = "";
     private volatile String filter = "";
     private Button check;
     private Button useList;
     private Button addList;
-    private String wantsJson;
-    private String nextUrl = "";
-    private String flipUrl = "";
-    private String seller = "";
-    private JSONArray missing = new JSONArray();
-    private final Set<String> tried = new HashSet<>();
-    private int retries;
     private long recoveredAt = -3000;
     private Button plannerTab;
     private Button marketTab;
     private String reader;
     private boolean paused;
-    private boolean marketLoaded;
 
     @Override
     protected void onCreate(Bundle state) {
@@ -126,30 +164,31 @@ public class MainActivity extends Activity {
         marketPane = new LinearLayout(this);
         marketPane.setOrientation(LinearLayout.VERTICAL);
         marketPane.addView(browserBar());
-        addMarket();
+        chips = new LinearLayout(this);
+        chipScroll = new HorizontalScrollView(this);
+        chipScroll.setHorizontalScrollBarEnabled(false);
+        chipScroll.setBackgroundColor(Color.rgb(0x10, 0x23, 0x22));
+        chipScroll.addView(chips);
+        marketPane.addView(chipScroll);
+        webs = new FrameLayout(this);
+        marketPane.addView(webs, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
         marketPane.addView(statusBar());
         panes.addView(marketPane);
 
-        LinearLayout tabs = new LinearLayout(this);
-        tabs.setBackgroundColor(getColor(R.color.mat));
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setBackgroundColor(getColor(R.color.mat));
         plannerTab = tab("Planner");
         marketTab = tab("Cardmarket");
         plannerTab.setOnClickListener(v -> show(false));
         marketTab.setOnClickListener(v -> show(true));
-        tabs.addView(plannerTab, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        tabs.addView(marketTab, new LinearLayout.LayoutParams(0, dp(56), 1f));
-        root.addView(tabs);
+        bottom.addView(plannerTab, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        bottom.addView(marketTab, new LinearLayout.LayoutParams(0, dp(56), 1f));
+        root.addView(bottom);
 
         setContentView(root);
+        restoreTabs();
         show(false);
         planner.loadUrl(PLANNER);
-    }
-
-    /** Goes between the browser buttons and the status bar. */
-    private void addMarket() {
-        market = new WebView(this);
-        setUpMarket();
-        marketPane.addView(market, 1, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
     }
 
     private View browserBar() {
@@ -157,35 +196,229 @@ public class MainActivity extends Activity {
         bar.setBackgroundColor(getColor(R.color.mat));
         back = icon("\u2190", "Back");
         back.setOnClickListener(v -> {
-            if (market.canGoBack()) market.goBack();
+            if (cur.web != null && cur.web.canGoBack()) cur.web.goBack();
         });
         forward = icon("\u2192", "Forward");
         forward.setOnClickListener(v -> {
-            if (market.canGoForward()) market.goForward();
+            if (cur.web != null && cur.web.canGoForward()) cur.web.goForward();
         });
         reload = icon("\u21BB", "Refresh");
         reload.setOnClickListener(v -> {
-            if (loading) market.stopLoading();
-            else if (failed || market.getUrl() == null) market.loadUrl(lastUrl);
-            else market.reload();
+            if (cur.web == null) return;
+            if (cur.loading) cur.web.stopLoading();
+            else if (cur.failed || cur.web.getUrl() == null) cur.web.loadUrl(cur.url);
+            else cur.web.reload();
         });
         listUrl = getPreferences(MODE_PRIVATE).getString("list", null);
         thisList = tab("This list");
         thisList.setContentDescription("Back to this wants list's sellers");
-        thisList.setOnClickListener(v -> {
-            toSellers = true;
-            market.loadUrl(listUrl);
-        });
+        thisList.setOnClickListener(v -> toList());
         Button wants = tab("All lists");
         wants.setContentDescription("All wants lists");
-        wants.setOnClickListener(v -> market.loadUrl(MARKET));
+        wants.setOnClickListener(v -> toAllLists());
         for (Button b : new Button[] {back, forward, reload}) {
             bar.addView(b, new LinearLayout.LayoutParams(0, dp(48), 1f));
         }
         bar.addView(thisList, new LinearLayout.LayoutParams(0, dp(48), 1.9f));
         bar.addView(wants, new LinearLayout.LayoutParams(0, dp(48), 1.7f));
-        browserState();
         return bar;
+    }
+
+    /** The list stays open in its own tab, so this keeps its place. It only loads if that tab was closed. */
+    private void toList() {
+        if (listUrl == null) return;
+        String path = path(listUrl);
+        for (Tab t : tabs) {
+            if (path.equals(path(t.url))) {
+                select(t);
+                return;
+            }
+        }
+        Tab t = add(listUrl);
+        t.toSellers = true;
+        select(t);
+    }
+
+    private void toAllLists() {
+        for (Tab t : tabs) {
+            if (path(t.url).matches("(?i).*/wants/?")) {
+                select(t);
+                return;
+            }
+        }
+        select(add(MARKET));
+    }
+
+    private Tab add(String url) {
+        Tab t = new Tab(url);
+        t.title = name(url, null);
+        int at = cur == null ? tabs.size() : tabs.indexOf(cur) + 1;
+        while (at < tabs.size() && at > 0 && isSeller(tabs.get(at).url)) at++;
+        tabs.add(at, t);
+        return t;
+    }
+
+    /** Opens a page in its own tab, or goes to the tab that already has that seller. Card pages share one tab. */
+    private void open(String url, boolean front) {
+        String path = path(url);
+        Tab found = null;
+        for (Tab t : tabs) {
+            if (path.equals(path(t.url)) && isSeller(url)) found = t;
+            if (isCard(url) && isCard(t.url)) found = t;
+        }
+        if (found != null && isCard(url) && !path.equals(path(found.url))) {
+            found.url = url;
+            found.title = name(url, null);
+            if (found.web != null) found.web.loadUrl(url);
+        }
+        Tab t = found != null ? found : add(url);
+        if (front) {
+            select(t);
+        } else {
+            build(t);
+            drawChips();
+        }
+    }
+
+    private void select(Tab t) {
+        cur = t;
+        build(t);
+        for (Tab x : tabs) if (x.web != null) x.web.setVisibility(x == t ? View.VISIBLE : View.GONE);
+        drawChips();
+        render();
+    }
+
+    /** Makes the tab's page if it has none, and drops the one used longest ago if too many are loaded. */
+    private void build(Tab t) {
+        t.used = SystemClock.elapsedRealtime();
+        if (t.web == null) {
+            t.web = new WebView(this);
+            setUpMarket(t);
+            t.web.setVisibility(t == cur ? View.VISIBLE : View.GONE);
+            webs.addView(t.web);
+            if (!t.failed) t.web.loadUrl(t.url);
+        }
+        int live = 0;
+        Tab oldest = null;
+        for (Tab x : tabs) {
+            if (x.web == null) continue;
+            live++;
+            boolean list = listUrl != null && path(listUrl).equals(path(x.url));
+            if (x != t && x != cur && !list && !x.loading && (oldest == null || x.used < oldest.used)) oldest = x;
+        }
+        if (live > LIVE && oldest != null) drop(oldest);
+    }
+
+    private void drop(Tab t) {
+        if (t.web == null) return;
+        webs.removeView(t.web);
+        t.web.destroy();
+        t.web = null;
+        t.loading = false;
+    }
+
+    private void close(Tab t) {
+        int at = tabs.indexOf(t);
+        drop(t);
+        tabs.remove(t);
+        if (tabs.isEmpty()) {
+            select(add(MARKET));
+        } else if (t == cur) {
+            select(tabs.get(Math.max(0, at - 1)));
+        } else {
+            drawChips();
+        }
+    }
+
+    private void drawChips() {
+        chips.removeAllViews();
+        View on = null;
+        for (Tab t : tabs) {
+            LinearLayout chip = new LinearLayout(this);
+            chip.setGravity(Gravity.CENTER_VERTICAL);
+            chip.setBackgroundColor(t == cur ? getColor(R.color.mat) : Color.TRANSPARENT);
+            Button label = tab((t.done ? "\u2713 " : "") + t.title);
+            label.setTextSize(15);
+            label.setSingleLine(true);
+            label.setMaxWidth(dp(170));
+            label.setEllipsize(TextUtils.TruncateAt.END);
+            label.setMinWidth(0);
+            label.setMinimumWidth(0);
+            label.setPadding(dp(14), 0, dp(2), 0);
+            mark(label, t == cur);
+            label.setOnClickListener(v -> select(t));
+            Button x = icon("\u00D7", "Close " + t.title);
+            x.setMinWidth(0);
+            x.setMinimumWidth(0);
+            x.setOnClickListener(v -> close(t));
+            chip.addView(label, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
+            chip.addView(x, new LinearLayout.LayoutParams(dp(40), dp(44)));
+            chips.addView(chip);
+            if (t == cur) on = chip;
+        }
+        View shown = on;
+        if (shown != null) chipScroll.post(() -> chipScroll.smoothScrollTo(Math.max(0, shown.getLeft() - dp(60)), 0));
+        saveTabs();
+    }
+
+    private void saveTabs() {
+        JSONArray all = new JSONArray();
+        for (Tab t : tabs) all.put(new JSONArray().put(t.url).put(t.title));
+        getPreferences(MODE_PRIVATE).edit().putString("tabs", all.toString()).putInt("cur", tabs.indexOf(cur)).apply();
+    }
+
+    private void restoreTabs() {
+        try {
+            JSONArray all = new JSONArray(getPreferences(MODE_PRIVATE).getString("tabs", "[]"));
+            for (int i = 0; i < all.length(); i++) {
+                JSONArray one = all.optJSONArray(i);
+                if (one == null || !isMarket(Uri.parse(one.optString(0)))) continue;
+                Tab t = new Tab(one.optString(0));
+                t.title = one.optString(1);
+                tabs.add(t);
+            }
+        } catch (JSONException ignored) {
+            // start with a fresh tab
+        }
+        if (tabs.isEmpty()) tabs.add(new Tab(MARKET));
+        int at = getPreferences(MODE_PRIVATE).getInt("cur", 0);
+        cur = tabs.get(at >= 0 && at < tabs.size() ? at : 0);
+        for (Tab t : tabs) if (t.title.isEmpty()) t.title = name(t.url, null);
+    }
+
+    private static String path(String url) {
+        String p = url == null ? null : Uri.parse(url).getPath();
+        return p == null ? "" : p.replaceAll("/+$", "");
+    }
+
+    private static boolean isSeller(String url) {
+        return path(url).matches("(?i).*/users/[^/]+/offers/singles");
+    }
+
+    private static boolean isCard(String url) {
+        return path(url).matches("(?i).*/(cards|products/singles/[^/]+)/[^/]+");
+    }
+
+    private static boolean isList(String url) {
+        return path(url).matches("(?i).*/wants/\\d+");
+    }
+
+    /** What a tab is called: the seller, the card, or the page's own title. */
+    private static String name(String url, String page) {
+        String p = path(url);
+        String[] part = p.split("/");
+        if (p.matches("(?i).*/users/[^/]+.*")) {
+            for (int i = 0; i + 1 < part.length; i++) if (part[i].equalsIgnoreCase("users")) return part[i + 1];
+        }
+        if (isCard(url)) return part[part.length - 1].replace('-', ' ');
+        if (p.matches("(?i).*/shoppingcart.*")) return "Basket";
+        if (p.matches("(?i).*/shoppingwizard.*")) return "Wizard";
+        if (p.matches("(?i).*/wants")) return "All lists";
+        if (page != null && !page.isEmpty() && !page.startsWith("http") && !page.startsWith("Just a moment")) {
+            String t = page.split("\\|")[0].trim();
+            if (!t.isEmpty()) return t;
+        }
+        return isList(url) ? "Wants list" : "Cardmarket";
     }
 
     private Button icon(String glyph, String label) {
@@ -196,17 +429,47 @@ public class MainActivity extends Activity {
         return b;
     }
 
-    private void browserState() {
-        boolean b = market != null && market.canGoBack();
-        boolean f = market != null && market.canGoForward();
+    /** Shows the current tab's state in the bars above and below it. */
+    private void render() {
+        boolean b = cur.web != null && cur.web.canGoBack();
+        boolean f = cur.web != null && cur.web.canGoForward();
         back.setEnabled(b);
         back.setAlpha(b ? 1f : 0.4f);
         forward.setEnabled(f);
         forward.setAlpha(f ? 1f : 0.4f);
         thisList.setEnabled(listUrl != null);
         thisList.setAlpha(listUrl != null ? 1f : 0.4f);
-        reload.setText(loading ? "\u2715" : "\u21BB");
-        reload.setContentDescription(loading ? "Stop" : "Refresh");
+        reload.setText(cur.loading ? "\u2715" : "\u21BB");
+        reload.setContentDescription(cur.loading ? "Stop" : "Refresh");
+
+        status.setText(cur.status);
+        flip.setText(cur.flipLabel);
+        rules.setText(cur.filtered ? "No filters" : "Use my rules");
+        nextCard.setText(cur.cardLabel);
+        uk.setText(cur.ukLabel);
+        help.setText("Copy details");
+        int left = 0;
+        for (int i = 0; i < cur.missing.length(); i++) if (!cur.tried.contains(cur.missing.optString(i))) left++;
+        check.setText("Check missing (" + left + ")");
+        visible(useList, cur.ask);
+        visible(addList, cur.ask);
+        visible(doneBack, cur.done);
+        visible(nextCard, !cur.cardUrl.isEmpty());
+        visible(uk, !cur.ukUrl.isEmpty());
+        visible(next, !cur.nextUrl.isEmpty());
+        visible(flip, !cur.flipUrl.isEmpty());
+        visible(rules, !cur.rulesUrl.isEmpty());
+        visible(check, left > 0 && isSeller(cur.url) && !cur.loading);
+        visible(help, cur.help);
+    }
+
+    private static void visible(View v, boolean on) {
+        v.setVisibility(on ? View.VISIBLE : View.GONE);
+    }
+
+    private void say(Tab t, String text) {
+        t.status = text;
+        if (t == cur) render();
     }
 
     private View statusBar() {
@@ -223,74 +486,69 @@ public class MainActivity extends Activity {
         row.setPadding(dp(4), 0, dp(4), 0);
         next = tab("Next page");
         next.setTextColor(getColor(R.color.hot));
-        next.setOnClickListener(v -> go(nextUrl));
+        next.setOnClickListener(v -> go(cur.nextUrl));
         flip = tab("Start from Z");
-        flip.setOnClickListener(v -> go(flipUrl));
+        flip.setOnClickListener(v -> go(cur.flipUrl));
         rules = tab("Use my rules");
-        rules.setOnClickListener(v -> go(rulesUrl));
+        rules.setOnClickListener(v -> go(cur.rulesUrl));
+        doneBack = tab("Close, back to list");
+        doneBack.setTextColor(getColor(R.color.hot));
+        doneBack.setOnClickListener(v -> {
+            Tab old = cur;
+            toList();
+            if (cur != old) close(old);
+        });
+        nextCard = tab("Next card");
+        nextCard.setTextColor(getColor(R.color.hot));
+        nextCard.setOnClickListener(v -> go(cur.cardUrl));
+        uk = tab("UK sellers only");
+        uk.setOnClickListener(v -> go(cur.ukUrl));
         check = tab("Check missing");
         check.setOnClickListener(v -> checkMissing());
         help = tab("Copy details");
-        help.setOnClickListener(v -> market.evaluateJavascript(DETAILS, value -> {
-            copy(unquote(value));
-            help.setText("Copied");
-        }));
+        help.setOnClickListener(v -> {
+            if (cur.web == null) return;
+            cur.web.evaluateJavascript(DETAILS, value -> {
+                copy(unquote(value));
+                help.setText("Copied");
+            });
+        });
         pause = tab("Pause");
         pause.setOnClickListener(v -> {
             paused = !paused;
             pause.setText(paused ? "Resume" : "Pause");
-            collect();
+            if (cur.web != null) collect(cur);
         });
         useList = tab("Use this list");
         useList.setTextColor(getColor(R.color.hot));
-        useList.setOnClickListener(v -> sendWants("use"));
+        useList.setOnClickListener(v -> sendWants(cur, "use"));
         addList = tab("Add to my list");
-        addList.setOnClickListener(v -> sendWants("add"));
-        for (Button b : new Button[] {useList, addList, next, flip, rules, check, help, pause}) row.addView(b);
+        addList.setOnClickListener(v -> sendWants(cur, "add"));
+        for (Button b : new Button[] {useList, addList, doneBack, nextCard, next, flip, uk, rules, check, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
         bar.addView(scroller);
-        clearTools();
         return bar;
-    }
-
-    private void clearTools() {
-        nextUrl = "";
-        flipUrl = "";
-        rulesUrl = "";
-        for (Button b : new Button[] {useList, addList, next, flip, rules, check, help}) b.setVisibility(View.GONE);
-        help.setText("Copy details");
     }
 
     /** Only ever follows a tap, and only to Cardmarket. */
     private void go(String url) {
-        if (url == null || url.isEmpty() || !isMarket(Uri.parse(url))) return;
-        status.setText("Opening…");
-        market.loadUrl(url);
-    }
-
-    private String nextMissing() {
-        for (int i = 0; i < missing.length(); i++) {
-            String card = missing.optString(i);
-            if (!card.isEmpty() && !tried.contains(card)) return card;
-        }
-        return null;
+        if (url == null || url.isEmpty() || cur.web == null || !isMarket(Uri.parse(url))) return;
+        say(cur, "Opening…");
+        cur.web.loadUrl(url);
     }
 
     private void checkMissing() {
-        String card = nextMissing();
-        if (card == null || seller.isEmpty()) return;
-        tried.add(card);
-        go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(seller)
+        String card = null;
+        for (int i = 0; i < cur.missing.length() && card == null; i++) {
+            String c = cur.missing.optString(i);
+            if (!c.isEmpty() && !cur.tried.contains(c)) card = c;
+        }
+        if (card == null || cur.seller.isEmpty()) return;
+        cur.tried.add(card);
+        go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(cur.seller)
                 + "/Offers/Singles?" + (filter.isEmpty() ? "" : filter + "&") + "sortBy=price_asc&name=" + Uri.encode(card));
-    }
-
-    private void showMissing() {
-        int left = 0;
-        for (int i = 0; i < missing.length(); i++) if (!tried.contains(missing.optString(i))) left++;
-        check.setText("Check missing (" + left + ")");
-        check.setVisibility(left > 0 ? View.VISIBLE : View.GONE);
     }
 
     private Button tab(String text) {
@@ -308,7 +566,7 @@ public class MainActivity extends Activity {
         marketPane.setVisibility(cardmarket ? View.VISIBLE : View.GONE);
         mark(plannerTab, !cardmarket);
         mark(marketTab, cardmarket);
-        if (cardmarket && !marketLoaded) openMarket(MARKET);
+        if (cardmarket) select(cur);
     }
 
     private void mark(Button b, boolean on) {
@@ -317,38 +575,29 @@ public class MainActivity extends Activity {
         b.setSelected(on);
     }
 
-    private void openMarket(String url) {
-        marketLoaded = true;
-        market.loadUrl(url);
-        show(true);
-    }
-
     /**
-     * A web page can crash the process that draws it, and both tabs share that process.
-     * Android calls this once per tab, so the first call rebuilds both and the second finds nothing to do.
+     * A web page can crash the process that draws it, and every tab shares that process.
+     * Android calls this once per page, so the first call rebuilds them all and the rest find nothing to do.
      */
     private void recover() {
         long now = SystemClock.elapsedRealtime();
         if (now - recoveredAt < 3000) return;
         recoveredAt = now;
-        WebView oldPlanner = planner;
-        WebView oldMarket = market;
-        panes.removeView(oldPlanner);
-        marketPane.removeView(oldMarket);
-        oldPlanner.destroy();
-        oldMarket.destroy();
+        boolean shown = marketPane.getVisibility() == View.VISIBLE;
+        panes.removeView(planner);
+        planner.destroy();
         reader = null;
-        loading = false;
-        failed = true; // so refresh reopens the last page
+        for (Tab t : tabs) {
+            drop(t);
+            t.clearTools();
+        }
         planner = new WebView(this);
         setUpPlanner();
         panes.addView(planner, 0);
         planner.loadUrl(PLANNER); // the lists are saved, so nothing is lost
-        addMarket();
-        clearTools();
-        browserState();
-        show(marketPane.getVisibility() == View.VISIBLE);
-        status.setText("Cardmarket crashed. Tap refresh to reopen the page.");
+        cur.failed = true; // don't reopen the page that crashed until asked
+        cur.status = "Cardmarket crashed. Tap refresh to reopen the page.";
+        show(shown);
     }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -377,8 +626,12 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri url = request.getUrl();
                 if (HOST.equals(url.getHost())) return false;
-                if (isMarket(url)) openMarket(url.toString());
-                else openOutside(url);
+                if (isMarket(url)) {
+                    open(url.toString(), true);
+                    show(true);
+                } else {
+                    openOutside(url);
+                }
                 return true;
             }
 
@@ -396,45 +649,64 @@ public class MainActivity extends Activity {
     }
 
     @SuppressLint("SetJavaScriptEnabled")
-    private void setUpMarket() {
-        WebSettings s = market.getSettings();
+    private void setUpMarket(Tab t) {
+        WebSettings s = t.web.getSettings();
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(false);
         s.setAllowContentAccess(false);
-        CookieManager.getInstance().setAcceptThirdPartyCookies(market, true);
-        market.setWebViewClient(new WebViewClient() {
+        CookieManager.getInstance().setAcceptThirdPartyCookies(t.web, true);
+        t.web.setOnLongClickListener(v -> {
+            WebView.HitTestResult hit = t.web.getHitTestResult();
+            if (hit.getType() != WebView.HitTestResult.SRC_ANCHOR_TYPE || hit.getExtra() == null) return false;
+            Uri link = Uri.parse(hit.getExtra());
+            if (!isMarket(link)) return false;
+            String sorted = sellerList(link);
+            open(sorted == null ? link.toString() : sorted, false);
+            Toast.makeText(this, "Opened in a tab behind", Toast.LENGTH_SHORT).show();
+            return true;
+        });
+        t.web.setWebViewClient(new WebViewClient() {
             @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
-                if (isMarket(request.getUrl())) {
-                    String sorted = sellerList(request.getUrl());
-                    if (sorted == null || request.isRedirect()) return false;
-                    view.loadUrl(sorted);
+                Uri link = request.getUrl();
+                if (!isMarket(link)) {
+                    openOutside(link);
                     return true;
                 }
-                openOutside(request.getUrl());
+                if (request.isRedirect()) return false;
+                String sorted = sellerList(link);
+                String url = sorted == null ? link.toString() : sorted;
+                if (request.hasGesture() && ownTab(view.getUrl(), url)) {
+                    open(url, true);
+                    return true;
+                }
+                if (sorted == null) return false;
+                view.loadUrl(sorted);
                 return true;
             }
 
             @Override
             public void onPageStarted(WebView view, String url, Bitmap favicon) {
-                loading = true;
-                failed = false;
-                if (isMarket(Uri.parse(url))) lastUrl = url;
-                clearTools();
-                status.setText("Loading…");
-                browserState();
+                if (view != t.web) return;
+                t.loading = true;
+                t.failed = false;
+                if (isMarket(Uri.parse(url))) t.url = url;
+                t.clearTools();
+                t.title = name(url, null);
+                say(t, "Loading…");
+                drawChips();
             }
 
             @Override
             public void doUpdateVisitedHistory(WebView view, String url, boolean isReload) {
-                browserState();
+                if (t == cur) render();
             }
 
             @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
-                if (request.isForMainFrame()) failed = true;
+                if (request.isForMainFrame()) t.failed = true;
             }
 
             @Override
@@ -445,61 +717,75 @@ public class MainActivity extends Activity {
 
             @Override
             public void onPageFinished(WebView view, String url) {
-                loading = false;
-                retries = 0;
-                if (!failed) rememberList(url);
-                browserState();
-                if (failed) {
-                    toSellers = false;
-                    clearTools();
-                    status.setText("That page didn’t load. Tap refresh to try again.");
+                if (view != t.web) return;
+                t.loading = false;
+                t.retries = 0;
+                if (t.failed) {
+                    t.toSellers = false;
+                    t.clearTools();
+                    say(t, "That page didn’t load. Tap refresh to try again.");
                     return;
                 }
-                if (toSellers) {
-                    toSellers = false;
+                t.title = name(url, view.getTitle());
+                rememberList(url);
+                drawChips();
+                if (t == cur) render();
+                if (t.toSellers) {
+                    t.toSellers = false;
                     view.postDelayed(() -> view.evaluateJavascript(TO_SELLERS, null), 300);
                 }
-                view.postDelayed(() -> {
-                    if (!loading && view == market) collect();
-                }, 400);
+                again(t, view, 400);
             }
         });
     }
 
-    /** Reads the page now on screen, if it is a seller's list, a wizard result or the basket, and hands it to the planner. */
-    private void collect() {
-        clearTools();
-        String url = market.getUrl();
-        String path = url == null ? null : Uri.parse(url).getPath();
+    /** The wants list and wizard results stay open: anything tapped there that leads elsewhere gets its own tab. */
+    private static boolean ownTab(String from, String to) {
+        String a = path(from);
+        String b = path(to);
+        if (b.toLowerCase(Locale.ROOT).contains("/login") || a.equals(b)) return false;
+        if (isList(from)) return !b.startsWith(a + "/") && !b.matches("(?i).*/wants");
+        return a.matches("(?i).*/(shoppingwizard/results/.+|shoppingcart)") && (isSeller(to) || isCard(to) || b.matches("(?i).*/users/.+"));
+    }
+
+    private void again(Tab t, WebView view, int delay) {
+        view.postDelayed(() -> {
+            if (!t.loading && view == t.web) collect(t);
+        }, delay);
+    }
+
+    /** Reads the tab's page, if it is one the planner can use, and hands it over. Works for tabs opened behind too. */
+    private void collect(Tab t) {
+        t.clearTools();
+        String url = t.web.getUrl();
         if (paused) {
-            status.setText("Paused. Pages are not being added.");
+            say(t, "Paused. Pages are not being added.");
             return;
         }
-        String title = market.getTitle();
+        String title = t.web.getTitle();
         if (title != null && title.startsWith("Just a moment")) {
-            status.setText("Cardmarket is checking your browser. Finish its check to go on.");
+            say(t, "Cardmarket is checking your browser. Finish its check to go on.");
             return;
         }
-        String low = path == null ? "" : path.toLowerCase(java.util.Locale.ROOT);
-        boolean basket = low.matches(".*/shoppingcart/?");
-        boolean wizard = basket || low.matches(".*/shoppingwizard/results/.+");
-        boolean list = low.contains("/users/") && low.contains("/offers/singles");
-        boolean wants = low.matches(".*/wants/\\d+.*");
-        if (reader == null || !(wizard || list || wants)) {
-            status.setText(low.contains("shoppingwizard") ? "Run the wizard, or open one of your past results, to compare it with your plan."
+        String low = path(url).toLowerCase(Locale.ROOT);
+        boolean slow = low.matches(".*/shoppingwizard/results/.+");
+        boolean many = slow || low.endsWith("/shoppingcart");
+        boolean wants = isList(url);
+        if (reader == null || !(many || wants || isSeller(url) || isCard(url))) {
+            say(t, low.contains("shoppingwizard") ? "Run the wizard, or open one of your past results, to compare it with your plan."
                     : "Open one of your wants lists to copy its cards to the planner.");
             return;
         }
-        market.evaluateJavascript(reader, found -> {
+        t.web.evaluateJavascript(reader, found -> {
             // evaluateJavascript hands back JSON, which is safe to pass on as a literal
             String json = found == null ? "null" : found.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
             if (wants) {
-                wantsJson = json;
-                sendWants("ask");
+                t.wantsJson = json;
+                sendWants(t, "ask");
                 return;
             }
             planner.evaluateJavascript("window.plannerCollect(" + json + ")",
-                    value -> report(url, wizard, object(found), object(unquote(value))));
+                    value -> report(t, url, many, slow, object(found), object(unquote(value))));
         });
     }
 
@@ -525,72 +811,78 @@ public class MainActivity extends Activity {
     private void rememberList(String url) {
         Uri u = Uri.parse(url);
         String path = u.getPath();
-        if (!isMarket(u) || path == null || !path.matches("(?i).*/wants/\\d+/?")) return;
+        if (!isMarket(u) || path == null || !path.matches("(?i).*/wants/\\d+/?") || url.equals(listUrl)) return;
         listUrl = url;
         getPreferences(MODE_PRIVATE).edit().putString("list", url).apply();
     }
 
-    private void sendWants(String mode) {
-        planner.evaluateJavascript("window.plannerWants(" + wantsJson + ",'" + mode + "')", value -> {
+    private void sendWants(Tab t, String mode) {
+        planner.evaluateJavascript("window.plannerWants(" + t.wantsJson + ",'" + mode + "')", value -> {
             JSONObject result = object(unquote(value));
             String text = result == null ? "" : result.optString("text");
-            boolean ask = result != null && result.optBoolean("ask");
-            useList.setVisibility(ask ? View.VISIBLE : View.GONE);
-            addList.setVisibility(ask ? View.VISIBLE : View.GONE);
-            help.setVisibility(text.isEmpty() ? View.VISIBLE : View.GONE);
-            status.setText(text.isEmpty() ? "Couldn’t read this wants list. Tap Copy details."
-                    : ask ? text : text + " Tap the blue number beside a seller.");
+            t.ask = result != null && result.optBoolean("ask");
+            t.help = text.isEmpty();
+            say(t, text.isEmpty() ? "Couldn’t read this wants list. Tap Copy details."
+                    : t.ask ? text : text + " Tap the blue number beside a seller.");
         });
     }
 
-    private void report(String url, boolean wizard, JSONObject page, JSONObject result) {
-        if (!url.equals(market.getUrl())) return; // moved on already
+    private void report(Tab t, String url, boolean many, boolean slow, JSONObject page, JSONObject result) {
+        if (t.web == null || !url.equals(t.web.getUrl())) return; // moved on already
         boolean ok = result != null && !result.optString("text").isEmpty();
-        if (wizard) {
+        if (many) {
             if (ok) {
-                status.setText(result.optString("text") + " See the Planner tab.");
-            } else if (retries++ < (url.toLowerCase(java.util.Locale.ROOT).contains("wizard") ? 6 : 2)) {
-                status.setText(url.toLowerCase(java.util.Locale.ROOT).contains("wizard") ? "Waiting for the wizard’s results…" : "Reading your basket…");
-                WebView now = market;
-                now.postDelayed(() -> {
-                    if (!loading && now == market) collect();
-                }, 2500); // the results can arrive after the page
+                say(t, result.optString("text") + " See the Planner tab.");
+            } else if (t.retries++ < (slow ? 6 : 2)) {
+                say(t, slow ? "Waiting for the wizard’s results…" : "Reading your basket…");
+                again(t, t.web, 2500); // the results can arrive after the page
             } else {
-                status.setText("Nothing read from this page. If it shows cards, tap Copy details.");
-                help.setVisibility(View.VISIBLE);
+                t.help = true;
+                say(t, "Nothing read from this page. If it shows cards, tap Copy details.");
             }
             return;
         }
+        if (isCard(url)) {
+            JSONArray other = page == null ? null : page.optJSONArray("uk");
+            t.ukUrl = other == null ? "" : other.optString(1);
+            t.ukLabel = other == null ? "" : other.optString(0);
+            JSONArray card = result == null ? null : result.optJSONArray("next");
+            t.cardUrl = card == null ? "" : card.optString(1);
+            t.cardLabel = card == null ? "" : "Next: " + card.optString(0);
+            t.help = !ok;
+            say(t, ok ? result.optString("text") : "No offers read from this page.");
+            return;
+        }
         String search = page == null ? "" : page.optString("search");
+        t.filtered = page != null && page.optBoolean("filtered");
+        String text;
         if (ok) {
             String name = result.optString("seller");
-            if (!name.equals(seller)) tried.clear();
-            seller = name;
-            missing = result.optJSONArray("missing");
-            if (missing == null) missing = new JSONArray();
-            status.setText("Added. " + result.optString("text"));
+            if (!name.equals(t.seller)) t.tried.clear();
+            t.seller = name;
+            JSONArray missing = result.optJSONArray("missing");
+            t.missing = missing == null ? new JSONArray() : missing;
+            t.done = result.optBoolean("done");
+            text = "Added. " + result.optString("text");
         } else if (!search.isEmpty()) {
-            status.setText(seller + " has no copies of " + search + (page.optBoolean("filtered") ? " that fit your rules." : "."));
-        } else if (page != null && page.optBoolean("filtered")) {
-            status.setText("Nothing from this seller fits your rules.");
+            text = t.seller + " has no copies of " + search + (t.filtered ? " that fit your rules." : ".");
+        } else if (t.filtered) {
+            t.done = true;
+            text = "Nothing from this seller fits your rules.";
         } else {
-            status.setText("Couldn’t read any cards on this page.");
-            help.setVisibility(View.VISIBLE);
+            t.help = true;
+            text = "Couldn’t read any cards on this page.";
         }
         if (page != null && search.isEmpty()) {
-            nextUrl = page.optString("next");
+            t.nextUrl = page.optString("next");
             JSONArray other = page.optJSONArray("flip");
-            flipUrl = other == null ? "" : other.optString(1);
-            if (other != null) flip.setText(other.optString(0));
-            boolean filtered = page.optBoolean("filtered");
-            String plain = filtered ? null : sellerList(Uri.parse(url));
-            rulesUrl = filtered ? page.optString("nofilter") : plain == null ? "" : firstPage(plain);
-            rules.setText(filtered ? "No filters" : "Use my rules");
-            rules.setVisibility(rulesUrl.isEmpty() || !filtered && filter.isEmpty() ? View.GONE : View.VISIBLE);
-            next.setVisibility(nextUrl.isEmpty() ? View.GONE : View.VISIBLE);
-            flip.setVisibility(flipUrl.isEmpty() ? View.GONE : View.VISIBLE);
+            t.flipUrl = other == null ? "" : other.optString(1);
+            t.flipLabel = other == null ? "" : other.optString(0);
+            String plain = t.filtered ? null : sellerList(Uri.parse(url));
+            t.rulesUrl = t.filtered ? page.optString("nofilter") : plain == null || filter.isEmpty() ? "" : firstPage(plain);
         }
-        showMissing();
+        say(t, text);
+        if (t.done) drawChips();
     }
 
     private static JSONObject object(String json) {
@@ -639,7 +931,8 @@ public class MainActivity extends Activity {
     @SuppressWarnings("deprecation")
     public void onBackPressed() {
         if (marketPane.getVisibility() == View.VISIBLE) {
-            if (market.canGoBack()) market.goBack();
+            if (cur.web != null && cur.web.canGoBack()) cur.web.goBack();
+            else if (listUrl != null && !isList(cur.url) && tabs.size() > 1) toList();
             else show(false);
         } else {
             super.onBackPressed();
