@@ -2,7 +2,7 @@
 <html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <style>body{margin:0}img{max-width:100%}[hidden]{display:none!important}</style>
 <title>Cardmarket basket planner</title>
-<meta name="claude:search" content="A shopping optimiser for Magic cards on Cardmarket. Paste sellers' Cardmarket pages or add screenshots of their matching cards and it works out which mix of sellers is cheapest once postage and VAT are counted, compares one parcel with several, and shows a grid of which seller stocks which card. Uses Cardmarket's own postage rates to the UK, with a table by country. Teal playmat header with stacked cost bars. Also a shopping wizard alternative, a seller combination finder and a deck buying calculator.">
+<meta name="claude:search" content="A shopping optimiser for Magic cards on Cardmarket. Paste sellers' Cardmarket pages or add screenshots of their matching cards and it works out which mix of sellers is cheapest once postage and VAT are counted, compares one parcel with several, and shows a grid of which seller stocks which card. Uses Cardmarket's own postage rates to the UK, with a table by country. Five tabs: plan, compare, sellers, list and rules. Teal header with stacked cost bars. Also a shopping wizard alternative, a seller combination finder and a deck buying calculator.">
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700;800&display=swap">
 <style>
@@ -15,7 +15,19 @@ body{background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-se
 h1,h2,h3,p{margin:0}h1{font-size:20px;font-weight:700}h2{font-size:clamp(24px,4vw,32px);line-height:1.1;font-weight:800;margin-bottom:6px}h3{font-size:18px;font-weight:700}
 .note{color:var(--mut);font-size:15px;max-width:68ch}
 .alt{background:var(--soft)}
-.hero{background:var(--mat);color:#fff;margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:calc(env(safe-area-inset-top,0px) + 24px)}
+.hero{background:var(--mat);color:#fff}
+#tabs{position:sticky;top:0;z-index:4;display:flex;background:var(--mat);margin-top:calc(-1*env(safe-area-inset-top,0px));padding-top:env(safe-area-inset-top,0px);padding-left:max(calc(5vw - 10px),4px,env(safe-area-inset-left,0px));padding-right:max(calc(5vw - 10px),4px,env(safe-area-inset-right,0px))}
+#tabs button{flex:1 1 0;max-width:150px;background:none;border:0;border-bottom:3px solid transparent;border-radius:0;color:#cfe6e3;padding:10px 2px;min-height:48px;font-size:15px}
+#tabs [aria-current]{color:#fff;font-weight:700;border-color:var(--hot)}
+html{scroll-padding-top:64px}
+.hd{display:flex;justify-content:space-between;align-items:baseline;gap:12px}
+.lk{border:0;background:none;color:var(--act);padding:6px 0;text-decoration:underline}
+.steps{list-style:none;margin:0 0 28px;padding:0;border:1px solid var(--line);border-radius:10px}
+.steps li+li{border-top:1px solid var(--line)}
+.steps button{width:100%;border:0;background:none;justify-content:flex-start;text-align:left;gap:12px;padding:12px 14px}
+.steps i{flex:none;width:24px;height:24px;border-radius:50%;border:2px solid var(--line);display:grid;place-items:center;font:700 14px Rubik,system-ui,sans-serif}
+.steps .ok i{background:var(--act);border-color:var(--act);color:var(--onact)}
+.steps small{display:block;color:var(--mut);font-size:14px;font-weight:400}
 .hero .in{display:grid;gap:22px}
 .sum{font-size:clamp(32px,7vw,52px);line-height:1.05;font-weight:800;margin-top:10px}
 .hero .sub{color:#cfe6e3;margin-top:8px;max-width:60ch}
@@ -31,10 +43,9 @@ button:disabled{opacity:.5;cursor:default}
 .bar b{text-align:right;font-variant-numeric:tabular-nums}
 .trk{display:flex;height:26px;border-radius:4px;overflow:hidden}
 .c1{background:#e9f4f2}.c2{background:var(--hot)}.c3{background:#6fb7b2}
-.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:#cfe6e3}.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
-.parcels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,300px),1fr));gap:16px;margin-top:18px}
-.parcel{border:1px solid var(--line);border-radius:10px;padding:14px 16px;background:var(--bg)}
-.parcel ul{list-style:none;margin:10px 0 0;padding:0}
+.key[hidden]{display:none!important}.key{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:14px;color:#cfe6e3}.key i{display:inline-block;width:12px;height:12px;border-radius:2px;margin-right:6px;vertical-align:-1px}
+.parcels{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:10px;margin-top:14px;align-items:start}.parcels details{margin:0}.parcels summary b small{display:block;color:var(--mut);font-weight:400;font-size:14px}.parcels summary span{color:var(--ink);font-size:16px;font-weight:700;white-space:nowrap}.parcels summary::after{content:'';width:9px;height:9px;border:solid var(--mut);border-width:0 2px 2px 0;transform:rotate(45deg);margin:0 10px 4px 2px;flex:none}.parcels [open]>summary::after{transform:rotate(225deg);margin-bottom:-4px}
+.parcel ul{list-style:none;margin:0;padding:0}
 .ln{display:flex;justify-content:space-between;gap:12px;padding:6px 0;border-top:1px solid var(--line)}
 .ln span:last-child{white-space:nowrap;font-variant-numeric:tabular-nums}.ln small{color:var(--mut);font-size:13px;display:block}
 .ln.tot{font-weight:700}.ln.fee{color:var(--mut)}
@@ -61,25 +72,41 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
 .it small{color:var(--mut);font-size:13px;display:block}
 .x{padding:0;width:44px}
 #st{white-space:pre-line;margin-top:12px}
-.grp{border-top:1px solid var(--line);padding:12px 0;display:flex;flex-wrap:wrap;gap:6px 16px;align-items:center;justify-content:space-between}
-.grp>div{flex:1 1 260px}.grp small{display:block;color:var(--mut);font-size:14px}
+.grp{border-top:1px solid var(--line);padding:12px 0;display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 12px;align-items:center}.grp>.x{border-color:transparent;background:none;margin-right:-12px}.grp>b{font-variant-numeric:tabular-nums}.grp small{display:block;color:var(--mut);font-size:14px}
 .pp{display:flex;align-items:center;gap:6px}.pp input{width:96px;text-align:right;border:2px solid var(--hot)}
 #toast{position:fixed;left:16px;right:16px;bottom:calc(16px + env(safe-area-inset-bottom,0px));margin:auto;max-width:460px;background:#102322;color:#fff;border-radius:10px;padding:8px 8px 8px 16px;display:flex;justify-content:space-between;align-items:center;gap:12px;z-index:5}
 @media(min-width:900px){.hero .in{grid-template-columns:5fr 6fr;gap:48px;align-items:center}}
 </style>
 </head><body>
-<header class="band hero"><div class="in">
+<nav id="tabs" aria-label="Planner sections"><button data-go="plan">Plan</button><button data-go="compare">Compare</button><button data-go="sellers">Sellers</button><button data-go="list">List</button><button data-go="rules">Rules</button></nav>
+<main>
+<div data-tab="plan">
+<div class="band hero"><div class="in">
  <div><h1>Cardmarket basket planner</h1><p class="sum" id="sum"></p><p class="sub" id="sub"></p>
  <div class="row" style="margin-top:18px"><button class="main" id="go">Add a seller</button></div></div>
- <div><div class="bars" id="bars"></div><div class="key" style="margin-top:10px"><span><i class="c1"></i>Cards</span><span><i class="c2"></i>Postage</span><span><i class="c3"></i>VAT and fee</span></div></div>
-</div></header>
-<main>
-<section class="band"><div class="in"><h2 id="ph">What to buy</h2><p class="note" id="pn"></p><div class="parcels" id="plan"></div><div class="row" style="margin-top:16px"><button id="copy">Copy shopping list</button><button id="auto" hidden>Back to best value</button></div></div></section>
-<section class="band" id="wz" style="padding-top:0"><div class="in"><h2>Compared with the shopping wizard</h2><p class="note" id="zn"></p><div id="zl" style="margin-top:12px"></div></div></section>
-<section class="band alt" id="add"><div class="in"><h2>Sellers</h2>
+ <div><div class="bars" id="bars"></div><div class="key" id="key" style="margin-top:10px"><span><i class="c1"></i>Cards</span><span><i class="c2"></i>Postage</span><span><i class="c3"></i>VAT and fee</span></div></div>
+</div></div>
+<section class="band"><div class="in"><div id="steps"></div>
+ <div id="buy"><div class="hd"><h2 id="ph">What to buy</h2><button id="allp" class="lk">Open all</button></div><p class="note" id="pn"></p><div class="parcels" id="plan"></div><div class="row" style="margin-top:16px"><button id="copy">Copy shopping list</button><button id="auto" hidden>Back to best value</button></div></div></div></section>
+</div>
+<div data-tab="compare" hidden>
+<section class="band" id="wz"><div class="in"><h2>Against the shopping wizard</h2><p class="note" id="zn"></p><div id="zl" style="margin-top:12px"></div></div></section>
+<section class="band alt"><div class="in"><h2>Look closer</h2>
+ <details><summary><b>Best groups of sellers</b><span>By number of parcels</span></summary><div class="body"><label for="gk">Sellers in the group<select id="gk"><option>1<option selected>2<option>3<option>4<option>5<option>6</select></label><div id="groups"></div></div></details>
+ <details><summary><b>Who has what</b><span>Cheapest copy at each seller</span></summary><div class="body"><p class="note">Before postage and VAT. Orange is in your plan.</p></div><div class="scroll" style="margin:0;border-width:1px 0 0;border-radius:0"><table id="cov"></table></div></details></div></section>
+</div>
+<div data-tab="sellers" hidden>
+<section class="band" id="add"><div class="in"><h2>Sellers</h2>
+ <details id="how"><summary><b>How to add sellers</b><span></span></summary><div class="body">
  <p class="note inapp" hidden>Open the Cardmarket tab, sign in, and open your wants list. Its cards are copied here. Then tap the blue number beside a seller. Tap Next page until it says the seller is done. If their list is too long for Cardmarket to show whole, Start from Z reads it from the other end, and Check missing looks up what’s left one card at a time.</p>
  <p class="note web"><b>On a computer:</b> on your Cardmarket wants list, click the blue number beside a seller. Press Ctrl+A then Ctrl+C, come back here and press Ctrl+V (Cmd on a Mac). Any length works.</p>
- <p class="note web" style="margin-top:8px"><b>On a phone:</b> add scrolling screenshots, several at once if you like. Screenshots or pastes of the seller table and your wants list work too.</p>
+ <p class="note web"><b>On a phone:</b> add scrolling screenshots, several at once if you like. Screenshots or pastes of the seller table and your wants list work too.</p>
+ </div></details>
+ <div class="row inapp" style="margin-top:14px" hidden><button class="main" id="om">Open Cardmarket</button></div>
+ <input type="file" id="file" accept="image/*" multiple hidden>
+ <form id="pf" class="web" style="margin-top:14px"><label for="ptxt">Paste a Cardmarket page</label><textarea id="ptxt" style="min-height:84px;margin-top:5px" placeholder="Click here, then paste"></textarea><button class="main" id="rd" style="margin-top:10px" hidden>Read this text</button></form>
+ <div class="row web" style="margin-top:12px"><button id="pick">Choose screenshots</button></div>
+ <p id="st" role="status"></p><div id="sellers"></div>
  <details id="col" class="web"><summary><b>Sellers with lots of pages: the collector</b><span>Phone and laptop</span></summary><div class="body">
  <p class="note">A small script that adds a box to Cardmarket seller pages. Click through a seller’s pages as normal and it remembers every card. Then tap Copy for planner once and paste here. It only reads pages you open.</p>
  <p class="note"><b>Android phone:</b> install Firefox, then the Tampermonkey add-on inside it. <b>Laptop:</b> install Tampermonkey in Chrome, Edge or Firefox. In Chrome or Edge, also turn on Allow user scripts in Tampermonkey’s extension details.</p>
@@ -87,34 +114,32 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <div class="row"><button class="main" id="cs">Copy script</button></div>
  <p class="note"><b>Nothing to install:</b> save any bookmark, name it Collect, and replace its address with the code below. Open it on each seller page. On a phone, type Collect in the address bar and tap the bookmark.</p>
  <div class="row"><button id="cb">Copy bookmark code</button></div><textarea id="cx" aria-label="Code to copy" readonly hidden></textarea></div></details>
- <input type="file" id="file" accept="image/*" multiple hidden>
- <form id="pf" style="margin-top:14px"><label for="ptxt">Paste a Cardmarket page</label><textarea id="ptxt" style="min-height:84px;margin-top:5px" placeholder="Click here, then paste"></textarea><button class="main" id="rd" style="margin-top:10px" hidden>Read this text</button></form>
- <div class="row" style="margin-top:12px"><button id="pick" class="web">Choose screenshots</button><button id="man">Add seller by hand</button><button id="demo">Load made-up sellers</button></div>
- <div class="row" style="margin-top:12px"><button id="rmall">Remove all sellers</button><button id="again">Start again</button></div>
- <p class="note" style="margin-top:8px">Start again clears your sellers and your wants list. Your rules and postage rates stay.</p>
- <div class="row inapp" style="margin-top:12px" hidden><button id="bk">Save a backup</button><button id="rs">Restore a backup</button></div>
- <form id="mf" hidden style="margin-top:14px" class="row"><label for="mn">Seller name<input id="mn" required></label><button class="main">Add seller</button></form>
- <p id="st" role="status"></p><div id="sellers"></div></div></section>
-<section class="band"><div class="in"><h2>Who has what</h2><p class="note">Cheapest copy of each card at each seller, before postage and VAT. Orange cells are the ones in the plan above.</p><div class="scroll"><table id="cov"></table></div></div></section>
-<section class="band alt"><div class="in"><h2>Seller groups</h2><p class="note">The best groups of a given size, those covering most of your list first.</p>
- <div class="grid"><label for="gk">Sellers in the group<select id="gk"><option>1<option selected>2<option>3<option>4<option>5<option>6</select></label></div><div id="groups" style="margin-top:14px"></div></div></section>
-<section class="band"><div class="in"><h2>Postage to the UK</h2><p class="note" id="rn"></p><details><summary><b>Every country’s rates</b><span>Cheapest first</span></summary><div class="scroll" style="margin:0;border-width:1px 0 0;border-radius:0"><table id="rt"></table></div></details></div></section>
-<section class="band alt"><div class="in two">
- <div><h2>Wants list</h2><p class="note">One card per line, with an optional quantity in front. Any length: merge several Cardmarket lists here.</p>
- <label for="wt" style="margin-top:12px">Cards<textarea id="wt" spellcheck="false"></textarea></label><p class="note" id="wn" style="margin-top:6px"></p></div>
- <div><h2>Your rules</h2><p class="note">VAT is charged on cards, postage and the trustee fee together. Cardmarket requires tracked post above €25, about £21.50.</p>
- <div class="grid">
- <label for="hassle">Each extra parcel must save (£)<input id="hassle" type="number" min="0" step="0.5" inputmode="decimal"></label>
- <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15<option>20<option>25</select></label>
+ <details id="more"><summary><b>Add by hand, clear or back up</b><span></span></summary><div class="body">
+ <form id="mf" style="align-items:end" class="row"><label for="mn">Seller name<input id="mn" required></label><button class="main">Add seller</button></form>
+ <div class="row"><button id="rmall">Remove all sellers</button><button id="again">Start again</button><button id="demo">Load made-up sellers</button></div>
+ <p class="note">Start again clears your sellers and your wants list. Your rules and postage rates stay.</p>
+ <div class="row inapp" hidden><button id="bk">Save a backup</button><button id="rs">Restore a backup</button></div></div></details></div></section>
+</div>
+<div data-tab="list" hidden>
+<section class="band"><div class="in"><h2>Wants list</h2><p class="note" id="wn"></p>
+ <label for="wt" style="margin-top:12px">One card per line, with an optional quantity in front<textarea id="wt" spellcheck="false" style="min-height:55vh"></textarea></label></div></section>
+</div>
+<div data-tab="rules" hidden>
+<section class="band"><div class="in"><h2>Your rules</h2><div class="grid">
  <label for="cond">Worst condition<select id="cond"><option value="6">Any<option value="1">Near Mint<option value="2">Excellent<option value="3">Good<option value="4">Light Played<option value="5">Played</select></label>
  <label for="lang">Language<select id="lang"><option value="">Any<option value="en">English only</select></label>
  <label for="foil">Foils<select id="foil"><option value="">Allow<option value="no">No foils<option value="yes">Foils only</select></label>
  <label class="ck inapp" for="rf" hidden style="grid-column:1/-1;display:flex"><input type="checkbox" id="rf">Only load listings that fit these condition, language and foil rules</label>
+ <label for="hassle">Each extra parcel must save (£)<input id="hassle" type="number" min="0" step="0.5" inputmode="decimal"></label>
+ <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15<option>20<option>25</select></label></div></div></section>
+<section class="band alt"><div class="in"><h2>Postage and tax</h2><p class="note" id="rn"></p>
+ <details><summary><b>Every country’s rates</b><span>Cheapest first</span></summary><div class="scroll" style="margin:0;border-width:1px 0 0;border-radius:0"><table id="rt"></table></div></details>
+ <details><summary><b>VAT, fees and exchange rate</b><span></span></summary><div class="body"><p class="note">VAT is charged on cards, postage and the trustee fee together. Cardmarket requires tracked post above €25, about £21.50.</p><div class="grid" style="margin:0">
  <label for="vat">VAT on overseas pro sellers (%)<input id="vat" type="number" min="0" step="1" inputmode="decimal"></label>
  <label for="trk">Tracked post when cards exceed (£)<input id="trk" type="number" min="0" step="0.5" inputmode="decimal"></label>
  <label for="fee">Trustee fee on tracked parcels (%)<input id="fee" type="number" min="0" step="0.1" inputmode="decimal"></label>
- <label for="fx">Pounds per euro<input id="fx" type="number" min="0.5" max="1.5" step="0.0001" inputmode="decimal"></label></div></div>
-</div></section>
+ <label for="fx">Pounds per euro<input id="fx" type="number" min="0.5" max="1.5" step="0.0001" inputmode="decimal"></label></div></div></details></div></section>
+</div>
 </main>
 <div id="toast" role="status" hidden><span id="tm"></span><button id="undo">Undo</button></div>
 <script>
@@ -222,7 +247,7 @@ function sellerRates(s){let base=rates(s.country);for(const o of s.obs||[]){
     // quoted dearer than the public table: this seller doesn't offer the cheaper method for parcels like that
     base=base.map(r=>r[0]<o.p-.02&&r[2]>=o.g&&r[3]>=grams(o.c)&&(r[1]||o.g<=S.o.trk)?[r[0],r[1],o.g-.01,r[3]]:r).filter(r=>r[2]>0);
     base.push([o.p,o.t?1:0,o.t?stepUp(o.g/S.o.fx,[25,50,100,150,200,250,500,1000,2500])*S.o.fx:Math.max(o.g,25*S.o.fx),o.w,o.f==null?0:o.g>S.o.trk?o.f/o.g*100:S.o.fee])}
-  return base.sort((a,b)=>a[0]-b[0])}
+  return base.sort((a,b)=>a[0]-b[0]||(b[4]!=null)-(a[4]!=null))}
 const mk=(name,country,items=[],x={})=>({name,country:country||'',pro:true,fix:null,off:false,at:Date.now(),items,...x});
 let S;
 const I=(card,price,foil=false,qty=1,cond='NM',lang='en')=>({card,price,qty,cond,lang,foil});
@@ -252,15 +277,16 @@ const cheaper=(x,y)=>x.miss<y.miss||x.miss===y.miss&&x.total<y.total-.005;
 function names0(key){for(const g of R.by)for(const r of g||[])if(names(r.set).join('|')===key)return r;force=null;return null}
 function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const cards=R.need===1?'1 card':R.need+' cards';
-  if(!plan){$('sum').textContent='Add a seller to start';$('sub').textContent=nk?'None of the sellers added so far has a card from your list.':'Your wants list is empty.';$('bars').innerHTML='';$('plan').innerHTML='';$('pn').textContent='Nothing to show yet.'}
+  if(!plan){$('sum').textContent=nk?'Add a seller to start':'Start with your list';$('sub').textContent=nk?'None of the sellers added so far has a card from your list.':'Your wants list is empty.';$('bars').innerHTML='';$('plan').innerHTML='';$('pn').textContent='Nothing to show yet.'}
   else{const np=plan.parcels.length;$('sum').textContent=gbp(plan.total)+' in '+(np===1?'1 parcel':np+' parcels');
    const one=R.by[1]?.[0];const gs=q=>a[q.i].fix==null&&table(a[q.i].country)===GUESS,guess=plan.parcels.some(gs);let t=(plan.miss?`Gets ${R.need-plan.miss} of ${cards}`:`All ${cards}`)+`, with VAT, fees and ${guess?'some guessed postage':'Cardmarket’s postage rates'}.`;
    if(a.length<2)t+=' Only one seller has prices so far, so add more to compare.';else if(np>1&&one&&one.miss===plan.miss)t+=` That is ${gbp(one.total-plan.total)} less than the best single seller.`;
    else if(np===1&&R.best.some(b=>b.parcels.length>1&&b.miss===plan.miss))t+=' Splitting the order doesn’t save enough to be worth it.';if(R.approx)t+=' With this many sellers, larger groups are searched approximately.';$('sub').textContent=t;
    const mx=Math.max(...R.best.map(b=>b.total),plan.total),pk=names(plan.set).join('|');
-   $('bars').innerHTML=R.best.map(b=>{const k=names(b.set).join('|'),c=b.parcels.length;return`<button class="bar" data-k="${esc(k)}" aria-pressed="${k===pk}"><span>${c} parcel${c>1?'s':''}<small>${b.miss?b.miss+' missing':b===R.rec?'best value':'all cards'}</small></span><span class="trk" style="align-self:center"><i class="c1" style="width:${b.goods/mx*100}%"></i><i class="c2" style="width:${b.post/mx*100}%"></i><i class="c3" style="width:${(b.vat+b.fees)/mx*100}%"></i></span><b style="align-self:center">${gbp(b.total)}</b></button>`}).join('');
-   $('pn').textContent=`Cards ${gbp(plan.goods)}, postage ${gbp(plan.post)}, trustee fee ${gbp(plan.fees)}, VAT ${gbp(plan.vat)}.`+(guess?' Set the seller’s country, or type the real postage into the orange box.':'')+(plan===R.rec?'':' You picked this one by hand.');
-   $('plan').innerHTML=plan.parcels.map(p=>{const s=a[p.i];return`<div class="parcel"><h3>${s.demo?esc(s.name):`<a href="https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(s.name)}">${esc(s.name)}</a>`}</h3><span class="note">${esc(NAMES[s.country]||s.country||'Country not set')}${s.demo?', made up':''}</span><ul>${p.lines.map(l=>`<li class="ln"><span>${l.q>1?l.q+' × ':''}${esc(w[l.w].name)}<small>${esc([l.l.it.cond,l.l.it.lang.toUpperCase(),l.l.it.foil?'foil':''].filter(Boolean).join(', '))}</small></span><span>${gbp(l.q*l.l.p)}</span></li>`).join('')}<li class="ln fee"><span>Postage, ${p.tracked?'tracked':'untracked'}${p.real?', confirmed':''}${gs(p)?' (guess)':''}</span><span>${gs(p)?`<label class="pp">£<input data-post="${p.i}" aria-label="Real postage from ${esc(s.name)}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${p.post.toFixed(2)}"></label>`:gbp(p.post)}</span></li>${p.fee?`<li class="ln fee"><span>Trustee fee</span><span>${gbp(p.fee)}</span></li>`:''}${p.vat?`<li class="ln fee"><span>VAT</span><span>${gbp(p.vat)}</span></li>`:''}<li class="ln tot"><span>Parcel total</span><span>${gbp(p.goods+p.post+p.fee+p.vat)}</span></li></ul>${p.goods>135&&s.country!=='GB'?'<p class="warn">Over £135, so expect VAT and a handling fee on delivery instead of at checkout.</p>':''}</div>`}).join('')+(plan.short.length?`<div class="parcel"><h3>Still to find</h3><ul>${plan.short.map(x=>`<li class="ln"><span>${esc(x.name)}</span><span>${x.q}</span></li>`).join('')}</ul></div>`:'')}
+   const bi=R.best.indexOf(plan)<0?R.best.indexOf(R.rec):R.best.indexOf(plan),near=R.best.length<6?R.best:R.best.filter((b,i)=>i===0||Math.abs(i-Math.min(Math.max(bi,2),R.best.length-2))<2||b===R.rec||b===plan);
+   $('bars').innerHTML=near.map(b=>{const k=names(b.set).join('|'),c=b.parcels.length;return`<button class="bar" data-k="${esc(k)}" aria-pressed="${k===pk}"><span>${c} parcel${c>1?'s':''}<small>${b.miss?b.miss+' missing':b===R.rec?'best value':'all cards'}</small></span><span class="trk" style="align-self:center"><i class="c1" style="width:${b.goods/mx*100}%"></i><i class="c2" style="width:${b.post/mx*100}%"></i><i class="c3" style="width:${(b.vat+b.fees)/mx*100}%"></i></span><b style="align-self:center">${gbp(b.total)}</b></button>`}).join('');
+   $('pn').textContent=`Cards ${gbp(plan.goods)}, postage ${gbp(plan.post)}, VAT and fees ${gbp(plan.vat+plan.fees)}.${plan.parcels.some(p=>!p.real)?` ${plan.parcels.some(p=>p.real)?`Cardmarket has confirmed the postage for ${plan.parcels.filter(p=>p.real).length} of ${plan.parcels.length} parcels. The rest uses its public rates`:'Postage uses Cardmarket’s public rates'}, which some sellers beat.`:' Cardmarket has confirmed all the postage.'}`+(guess?' Set the seller’s country, or type the real postage into the orange box.':'')+(plan===R.rec?'':' You picked this one by hand.');
+   const shut=plan.parcels.length>1,op=new Set([...document.querySelectorAll('#plan details[open]')].map(d=>d.dataset.n));$('plan').innerHTML=plan.parcels.map(p=>{const s=a[p.i];return`<details class="parcel" data-n="${esc(s.name)}"${!shut||op.has(s.name)?' open':''}><summary><b>${esc(s.name)}<small>${esc(NAMES[s.country]||s.country||'Country not set')}, ${p.cards} card${p.cards>1?'s':''}${s.demo?', made up':''}</small></b><span>${gbp(p.goods+p.post+p.fee+p.vat)}</span></summary><div class="body"><ul>${p.lines.map(l=>`<li class="ln"><span>${l.q>1?l.q+' × ':''}${esc(w[l.w].name)}<small>${esc([l.l.it.cond,l.l.it.lang.toUpperCase(),l.l.it.foil?'foil':''].filter(Boolean).join(', '))}</small></span><span>${gbp(l.q*l.l.p)}</span></li>`).join('')}<li class="ln fee"><span>Postage, ${p.tracked?'tracked':'untracked'}${p.real?', confirmed':''}${gs(p)?' (guess)':''}</span><span>${gs(p)?`<label class="pp">£<input data-post="${p.i}" aria-label="Real postage from ${esc(s.name)}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${p.post.toFixed(2)}"></label>`:gbp(p.post)}</span></li>${p.fee?`<li class="ln fee"><span>Trustee fee</span><span>${gbp(p.fee)}</span></li>`:''}${p.vat?`<li class="ln fee"><span>VAT</span><span>${gbp(p.vat)}</span></li>`:''}<li class="ln tot"><span>Parcel total</span><span>${gbp(p.goods+p.post+p.fee+p.vat)}</span></li></ul>${p.goods>135&&s.country!=='GB'?'<p class="warn">Over £135, so expect VAT and a handling fee on delivery instead of at checkout.</p>':''}${s.demo?'':`<a href="https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(s.name)}/Offers/Singles?sortBy=name_asc${S.wl?'&idWantslist='+S.wl:''}">Open ${esc(s.name)} on Cardmarket</a>`}</div></details>`}).join('')+(plan.short.length?`<details class="parcel" open><summary><b>Still to find<small>No seller so far has these</small></b><span>${plan.short.reduce((t,x)=>t+x.q,0)}</span></summary><div class="body"><ul>${plan.short.map(x=>`<li class="ln"><span>${esc(x.name)}</span><span>${x.q}</span></li>`).join('')}</ul></div></details>`:'')}
   $('auto').hidden=!force||plan===R.rec;$('copy').disabled=!plan;
   // coverage
   const pick=new Set();plan?.parcels.forEach(p=>p.lines.forEach(l=>pick.add(l.w+'|'+p.i)));
@@ -269,19 +295,19 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const have=new Set(w.map(c=>norm(c.name)));extra=[...new Map(a.flatMap(s=>s.items).filter(i=>!have.has(norm(i.card))).map(i=>[norm(i.card),i.card])).values()];
   $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}, ${R.need} in total.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
   if($('ax'))$('ax').onclick=()=>{hold('Cards added');S.wants=S.wants.trim()+'\n'+extra.map(e=>'1 '+e).join('\n');fill();draw()};
-  APP?.filter?.(filterQ());wizard();postage();if(all)sellers()}
+  APP?.filter?.(filterQ());steps();lab();wizard();postage();if(all)sellers()}
 // a wizard result priced with the same postage, fee and VAT rules as the plan
 function price(z){const w=wants(),left=new Map(w.map(x=>[norm(x.name),x.qty])),by={};for(const l of z.lines){const k=norm(l.card),q=Math.min(l.qty,left.get(k)||0);if(!q)continue;left.set(k,left.get(k)-q);const b=by[l.s]??={g:0,c:0};b.g+=q*l.price;b.c+=q}
   let goods=0,post=0,fees=0,vat=0,real=true;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],h=z.ship?.[n],m=h&&h.c===c&&Math.abs(h.g-g)<.01?h:null,q=m||quote({fix:s.fix,rates:sellerRates(s)},g,c,S.o),p=m?m.p:q[0],f=m?m.fee||0:q[1]&&g>S.o.trk?Math.ceil(g*(q[4]??S.o.fee)-1e-6)/100:0;if(!m)real=false;goods+=g;post+=p;fees+=f;vat+=m?.vat!=null?m.vat:s.pro&&s.country!=='GB'?Math.round((g+p+f)*S.o.vat)/100:0}
   return{real,n:Object.keys(by).length,goods,post,fees,vat,total:goods+post+fees+vat,miss:[...left.values()].reduce((x,y)=>x+y,0),names:Object.keys(by)}}
 const pageOf=(n,q)=>`https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(n)}/Offers/Singles?${q}`;
 function wizard(){const zs=S.wiz.map(price),link='sortBy=name_asc'+(S.wl?'&idWantslist='+S.wl:'');
-  if(!zs.length){$('zn').textContent=APP?'On the Cardmarket tab, run the shopping wizard on your wants list and open its results. They’re added here by themselves. Do it once for cheapest and once for fewest parcels.':'Run the shopping wizard on Cardmarket, copy the whole results page and paste it below under Sellers. Do it once for cheapest and once for fewest parcels.';$('zl').innerHTML='';return}
+  if(!zs.length){$('zn').textContent=APP?'On the Cardmarket tab, run the shopping wizard on your wants list and open its results. They’re added here by themselves. Do it once for cheapest and once for fewest parcels.':'Run the shopping wizard on Cardmarket, copy the whole results page and paste it on the Sellers tab. Do it once for cheapest and once for fewest parcels.';$('zl').innerHTML='';return}
   const mine=plan?new Set(names(plan.set)):new Set(),wizS=[...new Set(zs.flatMap(z=>z.names))],used=wizS.filter(n=>mine.has(n)),row=(t,x,sub,btn)=>`<div class="grp"><div><b>${t}</b><small>Cards ${gbp(x.goods)}, postage ${gbp(x.post)}, VAT and fee ${gbp(x.vat+x.fees)}.${x.miss?` ${x.miss} card${x.miss>1?'s':''} missing.`:''}${sub}</small></div><b>${gbp(x.total)}</b>${btn}</div>`,pc=n=>n+(n===1?' parcel':' parcels');
-  $('zn').textContent=!plan?'':(used.length?`Your plan uses ${used.length} seller${used.length>1?'s':''} the wizard found: ${used.join(', ')}.`:'None of the wizard’s sellers make your plan cheaper.')+' Postage marked confirmed was quoted by Cardmarket for that seller. The rest comes from its public rates, which some sellers beat.';
-  const thin=S.sellers.filter(s=>s.wiz&&!s.off&&wizS.includes(s.name));
+  $('zn').textContent=!plan?'':(used.length?`Your plan uses ${used.length} seller${used.length>1?'s':''} from these results.`:'None of these sellers make your plan cheaper.');
+  const thin=S.sellers.filter(s=>s.wiz&&!s.off&&wizS.includes(s.name)).sort((x,y)=>mine.has(y.name)-mine.has(x.name)||y.items.length-x.items.length),top=thin.slice(0,6);
   $('zl').innerHTML=(plan?row(`Your plan, ${pc(plan.parcels.length)}`,plan,'',''):'')+zs.map((z,i)=>{const d=plan&&plan.miss===z.miss?z.total-plan.total:null;return row(`${S.wiz[i].cart?'Your basket':'Wizard'}, ${pc(z.n)}`,z,(z.real?'':' Postage is partly estimated. Open this page again to read Cardmarket’s own.')+(d==null?'':Math.abs(d)<.05?' Same cost as your plan.':d>0?` Your plan saves ${gbp(d)}.`:` ${gbp(-d)} cheaper than your plan.`),`<button class="x" data-z="${i}" aria-label="Remove this wizard result">✕</button>`)}).join('')
-   +(thin.length?`<h3 style="margin-top:18px">Worth opening</h3><p class="note">Only the cards the wizard picked are known for these sellers. Open their pages to see what else on your list they stock, which could make the plan cheaper.</p><div class="row" style="margin-top:10px">${thin.map(s=>`<a class="btn" style="text-decoration:none;border:1px solid var(--line);border-radius:8px" href="${esc(pageOf(s.name,link))}">${esc(s.name)}</a>`).join('')}</div>`:'')}
+   +(thin.length?`<h3 style="margin-top:18px">Worth opening</h3><p class="note">These sellers may stock more of your list than the wizard picked, which could make the plan cheaper.</p><div class="row" style="margin-top:10px">${top.map(s=>`<a class="btn" style="text-decoration:none;border:1px solid var(--line);border-radius:8px" href="${esc(pageOf(s.name,link))}">${esc(s.name)}</a>`).join('')}</div>`:'')}
 $('zl').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;hold('Wizard result removed');S.wiz.splice(+b.dataset.z,1);const keep=new Set(S.wiz.flatMap(z=>z.lines.map(l=>l.s)));S.sellers=S.sellers.filter(s=>!s.wiz||keep.has(s.name));force=null;draw(true)};
 function addWizard(gs,cart){const lines=[],ship={};for(const g of gs)for(const i of g.items){const pr=Math.round(i.price*(i.eur?S.o.fx:1)*100)/100;lines.push({s:g.name,card:i.card,price:pr,qty:Math.max(1,i.qty||1)});
    let s=S.sellers.find(x=>x.name.toLowerCase()===g.name.toLowerCase());if(!s){s=mk(g.name,g.country,[],{wiz:true,pro:g.pro!==false});S.sellers.push(s)}else{lines.at(-1).s=s.name;if(g.pro!=null&&(s.wiz||cart))s.pro=g.pro;if(!s.country)s.country=g.country;if(!s.items.length)s.wiz=true}
@@ -296,7 +322,8 @@ function postage(){const at=(c,n,v)=>rates(c).find(r=>r[3]>=grams(n)&&r[2]>=v&&(
 function groups(){const k=+$('gk').value,g=R.by[k]||[],a=active(),w=wants();$('groups').innerHTML=g.length?g.map(r=>{const ks=names(r.set).join('|'),both=R.L.filter(l=>r.set.every(i=>l.some(x=>x.s===i))).length;
   return`<div class="grp"><div><b>${esc(names(r.set).join(' + '))}</b><small>${r.miss?`Missing ${esc(r.short.map(x=>x.name).join('; '))}.`:'Covers everything.'}${k>1?` ${both} of ${w.length} cards stocked by ${k===2?'both':'all '+k}.`:''}</small></div><b>${gbp(r.total)}</b><button data-g="${esc(ks)}">Use</button></div>`}).join(''):`<p class="note">${a.length<k?`Add prices for at least ${k} sellers to compare groups of ${k}.`:'No group this size needs every seller in it. Try a smaller group.'}</p>`}
 function sellers(){$('rmall').disabled=!S.sellers.length;$('again').disabled=!S.sellers.length&&!S.wants.trim();$('demo').textContent=S.sellers.some(s=>s.demo)?'Remove made-up sellers':'Load made-up sellers';const open=new Set([...document.querySelectorAll('#sellers details[open]')].map(d=>d.dataset.n));
-  $('sellers').innerHTML=S.sellers.map((s,i)=>`<details data-i="${i}" data-n="${esc(s.name)}"${open.has(s.name)?' open':''}><summary><b>${esc(s.name)}</b><span>${s.off?'Excluded':s.items.length?s.items.length+' listings, '+new Date(s.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'Needs prices'}</span><button class="x" data-rm aria-label="Remove ${esc(s.name)}">✕</button></summary><div class="body">
+  const inp=new Set(plan?names(plan.set):[]),rank=s=>inp.has(s.name)?0:s.off?3:s.items.length?1:2;
+  $('sellers').innerHTML=S.sellers.map((s,i)=>[s,i]).sort((x,y)=>rank(x[0])-rank(y[0])).map(([s,i])=>`<details data-i="${i}" data-n="${esc(s.name)}"${open.has(s.name)?' open':''}><summary><b>${esc(s.name)}</b><span>${s.off?'Excluded':inp.has(s.name)?'In your plan':s.items.length?s.items.length+' listings, '+new Date(s.at).toLocaleDateString('en-GB',{day:'numeric',month:'short'}):'Needs prices'}</span><button class="x" data-rm aria-label="Remove ${esc(s.name)}">✕</button></summary><div class="body">
   <label class="ck"><input type="checkbox" data-f="on" ${s.off?'':'checked'}>Use this seller</label><label class="ck"><input type="checkbox" data-f="pro" ${s.pro?'checked':''}>Professional seller</label>
   <div class="grid" style="margin:0"><label>Country code<input data-f="country" maxlength="2" value="${esc(s.country)}"></label><label>Fixed postage (£), blank for Cardmarket’s rates<input data-f="fix" type="number" step="0.01" min="0" inputmode="decimal" value="${s.fix??''}"></label></div>
   ${s.items.map((t,j)=>`<div class="it" data-j="${j}"><span>${esc(t.card)}<small>${esc([t.cond,t.lang.toUpperCase(),t.foil?'foil':''].filter(Boolean).join(', '))}</small></span><input data-f="price" aria-label="Price" type="number" step="0.01" min="0" inputmode="decimal" value="${t.price}"><input data-f="qty" aria-label="Quantity" type="number" min="1" inputmode="numeric" value="${t.qty}"><button class="x" data-del aria-label="Remove listing">✕</button></div>`).join('')}
@@ -307,12 +334,20 @@ $('sellers').addEventListener('change',e=>{const d=e.target.closest('details'),f
 $('sellers').addEventListener('click',e=>{const b=e.target.closest('button');if(!b)return;e.preventDefault();const d=b.closest('details'),i=+d.dataset.i,s=S.sellers[i];
   if('rm'in b.dataset){hold(s.name+' removed');S.sellers.splice(i,1)}else if('del'in b.dataset){hold('Listing removed');s.items.splice(+b.closest('.it').dataset.j,1)}
   else{const p=+d.querySelector('[data-np]').value,c=d.querySelector('[data-new]').value;if(!(p>0)||!c)return;s.items.push(I(c,p));s.at=Date.now()}draw(true)});
-$('bars').onclick=e=>{const b=e.target.closest('.bar');if(b){force=b.dataset.k;draw()}};
-$('groups').onclick=e=>{const b=e.target.closest('[data-g]');if(b){force=b.dataset.g;draw();$('ph').scrollIntoView()}};
+let tab='plan';function open_(t,keep){if(!document.querySelector(`[data-tab="${t}"]`))t='plan';tab=t;document.querySelectorAll('[data-tab]').forEach(e=>e.hidden=e.dataset.tab!==t);document.querySelectorAll('#tabs button').forEach(b=>b.dataset.go===t?b.setAttribute('aria-current','page'):b.removeAttribute('aria-current'));try{localStorage.setItem('cmtab',t)}catch{}if(!keep)scrollTo(0,0)}
+document.addEventListener('click',e=>{const b=e.target.closest('[data-go]');if(b)open_(b.dataset.go)});
+$('allp').onclick=()=>{const d=[...document.querySelectorAll('#plan details')],o=d.some(x=>!x.open);d.forEach(x=>x.open=o);lab()};
+const lab=()=>{const d=[...document.querySelectorAll('#plan details')];$('allp').hidden=d.length<2;$('allp').textContent=d.some(x=>!x.open)?'Open all':'Close all'};$('plan').addEventListener('toggle',lab,true);
+function steps(){const n=wants().length,a=active().filter(s=>!s.demo),own=a.filter(s=>!s.wiz).length,wz=S.wiz.some(z=>!z.cart),bk=S.wiz.some(z=>z.cart),rl=S.o.lang||S.o.foil||+S.o.cond<6||S.o.seen;
+  const l=[[n,'Copy your wants list',n?`${n} different cards`:APP?'Open it on the Cardmarket tab':'Paste your cards on the List tab','list'],[rl,'Set your rules','Condition, language, foil and parcels','rules'],[wz,'Run the shopping wizard',wz?'Results added':'Cheapest and fewest parcels, then open the results','compare'],[own,'Add sellers with the most cards',own?`${own} seller${own>1?'s':''} read`:'Two or three with the highest blue numbers','sellers'],[bk,'Check your basket',bk?'Basket read':'Opening it confirms the real postage','compare']];
+  const done=l.filter(x=>x[0]).length;$('buy').hidden=$('key').hidden=!plan;$('steps').innerHTML=done===l.length?'':`<details${plan?'':' open'} style="margin:0 0 24px"><summary><b>${plan?'Next: '+l.find(x=>!x[0])[1].replace(/^./,c=>c.toLowerCase()):'Get started'}</b><span>${done} of ${l.length} done</span></summary><ul class="steps" style="margin:0;border-width:1px 0 0;border-radius:0">${l.map(([o,t,d,g])=>`<li class="${o?'ok':''}"><button data-go="${g}"><i aria-hidden="true">${o?'✓':''}</i><span style="color:inherit;text-align:left;font-size:16px">${t}<small>${d}</small></span></button></li>`).join('')}</ul></details>`}
+$('om').onclick=()=>APP?.openMarket();
+$('bars').onclick=e=>{const b=e.target.closest('.bar');if(b){force=b.dataset.k;draw(true)}};
+$('groups').onclick=e=>{const b=e.target.closest('[data-g]');if(b){force=b.dataset.g;draw(true);open_('plan')}};
 $('plan').addEventListener('change',e=>{const j=e.target.dataset.post,v=+e.target.value;if(j==null||!(v>0))return;const s=active()[j];hold(`Postage from ${s.name} set to ${gbp(v)}`);s.fix=v;draw(true)});
-$('auto').onclick=()=>{force=null;draw()};$('gk').onchange=groups;
-$('go').onclick=()=>{if(APP){APP.openMarket();return}$('add').scrollIntoView();if(matchMedia('(pointer:fine)').matches)$('ptxt').focus({preventScroll:true})};$('pick').onclick=()=>$('file').click();
-$('man').onclick=()=>{$('mf').hidden=!$('mf').hidden};
+$('auto').onclick=()=>{force=null;draw(true)};$('gk').onchange=groups;
+$('go').onclick=()=>{if(APP){APP.openMarket();return}open_('sellers');if(matchMedia('(pointer:fine)').matches)$('ptxt').focus({preventScroll:true})};$('pick').onclick=()=>$('file').click();
+
 $('mf').onsubmit=e=>{e.preventDefault();const n=$('mn').value.trim();if(n&&!S.sellers.some(s=>s.name.toLowerCase()===n.toLowerCase()))S.sellers.unshift(mk(n,''));$('mn').value='';draw(true);const d=document.querySelector('#sellers details');if(d)d.open=true};
 $('rmall').onclick=()=>{hold('All sellers removed',20000);S.sellers=[];S.wiz=[];force=null;$('st').textContent='';draw(true)};
 $('again').onclick=()=>{hold('Sellers and wants list cleared',20000);S.sellers=[];S.wants='';S.wiz=[];S.wl='';S.stock={};S.auto=false;force=null;$('st').textContent='';fill();draw(true)};
@@ -446,11 +481,11 @@ function useList(q,mode){const n=q.wants.length,mine=wants(),k=l=>l.map(x=>norm(
   const next=[...m.values()],same=k(next)===k(mine),num=l=>`${l.length} different card${l.length===1?'':'s'}, ${l.reduce((t,x)=>t+x.qty,0)} in total`,dbl=mine.length===next.length&&k(mine)===k(next.map(x=>({...x,qty:x.qty*2}))),ours=S.from&&S.from===q.wl;
   if(mode==='ask'&&mine.length&&!S.auto&&!same&&!dbl&&!ours)return{text:`This list has ${num(next)}. Your planner has ${num(mine)}.`,ask:true};
   if(q.wl)S.wl=q.wl;S.stock=mode==='add'?{...(S.stock||{}),...(q.stock||{})}:q.stock||{};
-  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;S.from=mode==='add'?'':q.wl;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${num(next)}.`:`List copied: ${num(next)}.${APP&&!filterQ()&&S.o.pf!==false?' To shorten sellers’ pages, set condition, language and foil under Your rules on the Planner tab.':''}`}}
+  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;S.from=mode==='add'?'':q.wl;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${num(next)}.`:`List copied: ${num(next)}.${APP&&!filterQ()&&S.o.pf!==false?' To shorten sellers’ pages, set condition, language and foil under Rules on the Planner tab.':''}`}}
 window.plannerWants=(q,mode)=>JSON.stringify(q?.wants?.length?useList(q,mode):{text:''});
 function pasted(html){let q;try{q=parsePage(html)}catch{return false}
   if(q.wants){const t=useList(q,S.auto?'use':'add');$('st').textContent=t.text;toast('Wants list updated');return true}
-  if(q.groups){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart);$('st').textContent=t;fill();draw(true);toast('Wizard result added',20000);$('wz').scrollIntoView();return true}if(!q.items.length||!q.name)return false;
+  if(q.groups){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart);$('st').textContent=t;fill();draw(true);toast('Wizard result added',20000);open_('compare');return true}if(!q.items.length||!q.name)return false;
   undoS=JSON.stringify(S);last='';const e=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());refresh(e,q.items);
   const m=merge({sellers:[q]},new Set([e?.name]));const s=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());
   if(q.page&&q.page[1]>1)m.push(`That was page ${q.page[0]} of ${q.page[1]}. Paste the other pages too.`);if(!s.country)m.push('Its country didn’t copy across, so set the country code below for the right postage.');
@@ -489,11 +524,12 @@ function chunks(t){const o=[];let c='';for(const l of t.split('\n')){if(c.length
 document.addEventListener('paste',e=>{const t=e.target,box=t===$('ptxt');if(!box&&t.closest?.('input,textarea,select'))return;const h=e.clipboardData?.getData('text/html')||'',x=e.clipboardData?.getData('text/plain')||'';
   if(/^\s*CMPLAN1:/.test(x)){e.preventDefault();$('ptxt').value='';$('rd').hidden=true;collected(x.trim());return}
   if(h&&pasted(h)){e.preventDefault();$('ptxt').value='';$('rd').hidden=true;return}
-  if(!box){if(x.trim().length>40){e.preventDefault();$('ptxt').value=x;$('rd').hidden=!!APP;$('st').textContent='Couldn’t read that instantly. '+(APP?'Copy the whole page, not just part of it.':'Press Read this text to have Claude read it.');$('add').scrollIntoView()}}
+  if(!box){if(x.trim().length>40){e.preventDefault();$('ptxt').value=x;$('rd').hidden=!!APP;$('st').textContent='Couldn’t read that instantly. '+(APP?'Copy the whole page, not just part of it.':'Press Read this text to have Claude read it.');open_('sellers')}}
   else if(x.trim()&&!APP)$('st').textContent='Press Read this text to have Claude read it.'});
 $('ptxt').oninput=()=>{$('rd').hidden=!!APP||!$('ptxt').value.trim()};
 $('pf').onsubmit=e=>{e.preventDefault();const t=$('ptxt').value.trim();if(t){$('ptxt').value='';$('rd').hidden=true;if(/^CMPLAN1:/.test(t))collected(t);else read(chunks(t))}};
-fill();draw(true);
+$('how').open=!S.sellers.length;F.slice(0,5).forEach(f=>$(f).addEventListener('change',()=>{S.o.seen=1}));
+fill();draw(true);let t0;try{t0=localStorage.getItem('cmtab')}catch{}open_(t0||'plan',true);
 }
 </script>
 

@@ -6,14 +6,14 @@ Unofficial, and not connected with Cardmarket.
 
 ## Install
 
-Open the latest release on your phone, download `basket-planner.apk` and open it. Later versions install over the top and keep your saved lists, so there is no need to uninstall first. If you do uninstall, tick "Keep app data", or use **Save a backup** in the Sellers section.
+Open the latest release on your phone, download `basket-planner.apk` and open it. Later versions install over the top and keep your saved lists, so there is no need to uninstall first. If you do uninstall, tick "Keep app data", or use **Save a backup** at the bottom of the Sellers tab.
 
 ## Use
 
 1. On the Cardmarket tab, sign in.
-2. Open one of your wants lists. Its cards are copied to the planner. (You can also type or paste cards on the Planner tab.)
+2. Open one of your wants lists. Its cards are copied to the planner. (You can also type or paste cards on the List tab.)
 3. Tap the blue number beside a seller, then **Next page** until it says the seller is done. **Start from Z** and **Check missing** cover lists too long for Cardmarket to show whole. **This list** takes you back to pick the next seller.
-   Set condition, language and foil under **Your rules** first and seller pages only load listings that fit, which means fewer pages.
+   Set condition, language and foil on the **Rules** tab first and seller pages only load listings that fit, which means fewer pages.
 4. Run Cardmarket's shopping wizard on the same list and open its results, to compare them with your plan and add its sellers to the mix.
    Wizard results and your basket also show what each seller really charges for postage, which can be well under Cardmarket's public rates. The planner remembers it.
 5. Go back to the Planner tab for the best split.
