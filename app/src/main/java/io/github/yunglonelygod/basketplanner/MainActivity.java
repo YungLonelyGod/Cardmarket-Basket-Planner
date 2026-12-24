@@ -481,7 +481,8 @@ public class MainActivity extends Activity {
             return;
         }
         String low = path == null ? "" : path.toLowerCase(java.util.Locale.ROOT);
-        boolean wizard = low.matches(".*/shoppingwizard/results/.+");
+        boolean basket = low.matches(".*/shoppingcart/?");
+        boolean wizard = basket || low.matches(".*/shoppingwizard/results/.+");
         boolean list = low.contains("/users/") && low.contains("/offers/singles");
         boolean wants = low.matches(".*/wants/\\d+.*");
         if (reader == null || !(wizard || list || wants)) {
@@ -548,14 +549,14 @@ public class MainActivity extends Activity {
         if (wizard) {
             if (ok) {
                 status.setText(result.optString("text") + " See the Planner tab.");
-            } else if (retries++ < 6) {
-                status.setText("Waiting for the wizard’s results…");
+            } else if (retries++ < (url.toLowerCase(java.util.Locale.ROOT).contains("wizard") ? 6 : 2)) {
+                status.setText(url.toLowerCase(java.util.Locale.ROOT).contains("wizard") ? "Waiting for the wizard’s results…" : "Reading your basket…");
                 WebView now = market;
                 now.postDelayed(() -> {
                     if (!loading && now == market) collect();
                 }, 2500); // the results can arrive after the page
             } else {
-                status.setText("No wizard result read. If one is showing, tap Copy details.");
+                status.setText("Nothing read from this page. If it shows cards, tap Copy details.");
                 help.setVisibility(View.VISIBLE);
             }
             return;

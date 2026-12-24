@@ -105,7 +105,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <div><h2>Your rules</h2><p class="note">VAT is charged on cards, postage and the trustee fee together. Cardmarket requires tracked post above €25, about £21.50.</p>
  <div class="grid">
  <label for="hassle">Each extra parcel must save (£)<input id="hassle" type="number" min="0" step="0.5" inputmode="decimal"></label>
- <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15</select></label>
+ <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15<option>20<option>25</select></label>
  <label for="cond">Worst condition<select id="cond"><option value="6">Any<option value="1">Near Mint<option value="2">Excellent<option value="3">Good<option value="4">Light Played<option value="5">Played</select></label>
  <label for="lang">Language<select id="lang"><option value="">Any<option value="en">English only</select></label>
  <label for="foil">Foils<select id="foil"><option value="">Allow<option value="no">No foils<option value="yes">Foils only</select></label>
@@ -134,8 +134,8 @@ function solve(sellers,wants,o){
     r.push({s:i,it,p:it.price,e:it.price*rate[i]})}));return r.sort((a,b)=>a.e-b.e)});
   const ship=(i,g,c)=>quote(sellers[i],g,c,o);
   // trustee fee: a % of card value on tracked parcels, rounded up to a penny
-  const fee=(g,t)=>t?Math.ceil(g*o.fee-1e-6)/100:0;
-  const cost=(goods,cnt,set)=>{let t=0;for(const i of set){const m=ship(i,goods[i],cnt[i]);t+=(goods[i]+m[0]+fee(goods[i],m[1]))*rate[i]}return t};
+  const fee=(g,m)=>m[1]&&g>o.trk?Math.ceil(g*(m[4]??o.fee)-1e-6)/100:0;
+  const cost=(goods,cnt,set)=>{let t=0;for(const i of set){const m=ship(i,goods[i],cnt[i]);t+=(goods[i]+m[0]+fee(goods[i],m))*rate[i]}return t};
   const least=sellers.map(s=>s.fix??Math.min(...s.rates.map(r=>r[0])));
   const ev=set=>{const inn=new Uint8Array(n);for(const i of set)inn[i]=1;const goods=new Float64Array(n),cnt=new Float64Array(n);let got=0;const used=new Uint8Array(n);
     for(let w=0;w<W;w++){let q=wants[w].qty;for(const l of L[w]){if(!q)break;if(!inn[l.s])continue;const t=Math.min(q,l.it.qty);goods[l.s]+=t*l.p;cnt[l.s]+=t;used[l.s]=1;q-=t;got+=t}}
@@ -158,7 +158,7 @@ function solve(sellers,wants,o){
       if(!go&&pairs)out:for(let x=0;x<A.length;x++)for(const l of alt[x]){const a=A[x];if(!room(a,l))continue;const o1=a.l;mv(a,l);
         for(let y=x+1;y<A.length;y++)for(const m of alt[y]){const b=A[y];if(!room(b,m))continue;const o2=b.l;mv(b,m);const t=fix();if(t<best-1e-9){best=t;go=true;break out}mv(b,o2)}mv(a,o1)}}
     const g=new Float64Array(n),c=new Float64Array(n);A.forEach(a=>{g[a.l.s]+=a.q*a.l.p;c[a.l.s]+=a.q});const short=wants.map((w,i)=>({name:w.name,q:w.qty-A.reduce((x,a)=>x+(a.w===i?a.q:0),0)})).filter(x=>x.q>0);
-    let goods=0,post=0,vat=0,fees=0;const parcels=r.set.filter(i=>c[i]>0).map(i=>{const m=ship(i,g[i],c[i]),p=m[0],f=fee(g[i],m[1]),v=(g[i]+p+f)*(rate[i]-1);goods+=g[i];post+=p;vat+=v;fees+=f;return{i,goods:g[i],cards:c[i],tracked:!!m[1],post:p,fee:f,vat:v,lines:A.filter(a=>a.l.s===i)}});
+    let goods=0,post=0,vat=0,fees=0;const parcels=r.set.filter(i=>c[i]>0).map(i=>{const m=ship(i,g[i],c[i]),p=m[0],f=fee(g[i],m),v=(g[i]+p+f)*(rate[i]-1);goods+=g[i];post+=p;vat+=v;fees+=f;return{i,goods:g[i],cards:c[i],tracked:!!m[1],real:m[4]!=null,post:p,fee:f,vat:v,lines:A.filter(a=>a.l.s===i)}});
     return{set:r.set,miss:r.miss,short,parcels,goods,post,vat,fees,total:goods+post+vat+fees,idle:parcels.length<r.set.length}};
   const cmp=(a,b)=>a.miss-b.miss||a.total-b.total;
   const live=[...Array(n).keys()].filter(i=>L.some(l=>l.some(x=>x.s===i)));
@@ -215,17 +215,25 @@ SK:[[3.5,0,25,50],[6.7,1,50,50],[19,1,250,1000],[22,1,250,2000],[33,1,250,5000],
 HR:[[2.5,0,25,50],[5.9,1,100,50],[150,1,2500,5000]],JP:[[38.92,1,2500,5000]],IS:[[2.81,0,25,50],[152.5,1,2500,5000]]},RTD='23 Dec 2026',GUESS=[[4,0,25,50],[30,1,500,2000]];
 const NAMES={GB:'UK',DE:'Germany',ES:'Spain',IT:'Italy',FR:'France',NL:'Netherlands',BE:'Belgium',AT:'Austria',PL:'Poland',PT:'Portugal',BG:'Bulgaria',CH:'Switzerland',CY:'Cyprus',CZ:'Czech Republic',DK:'Denmark',EE:'Estonia',FI:'Finland',GR:'Greece',HU:'Hungary',IE:'Ireland',LI:'Liechtenstein',LT:'Lithuania',LU:'Luxembourg',LV:'Latvia',MT:'Malta',NO:'Norway',RO:'Romania',SE:'Sweden',SG:'Singapore',SI:'Slovenia',SK:'Slovakia',HR:'Croatia',JP:'Japan',IS:'Iceland'};
 const table=c=>S.tbl[c]?.rows||RT[c]||GUESS,rates=c=>table(c).map(r=>[Math.round(r[0]*S.o.fx*100)/100,r[1],r[2]*S.o.fx,r[3]]).sort((a,b)=>a[0]-b[0]);
+// postage Cardmarket has really quoted for a seller, from wizard results and the basket. It holds for parcels up to that value and weight class.
+const stepUp=(v,l)=>l.find(x=>x>=v-.005)||v;
+function learn(s,g,c,sh){if(!sh||!(g>0))return;const t=sh.t??g>S.o.trk,x={g,c,p:sh.p,f:sh.fee,t,w:sh.w||stepUp(grams(c),[20,50,100,250,500,1000,2000,5000]),at:Date.now()};s.obs=[x,...(s.obs||[]).filter(o=>!(o.c===c&&Math.abs(o.g-g)<.01))].slice(0,6)}
+function sellerRates(s){let base=rates(s.country);for(const o of s.obs||[]){
+    // quoted dearer than the public table: this seller doesn't offer the cheaper method for parcels like that
+    base=base.map(r=>r[0]<o.p-.02&&r[2]>=o.g&&r[3]>=grams(o.c)&&(r[1]||o.g<=S.o.trk)?[r[0],r[1],o.g-.01,r[3]]:r).filter(r=>r[2]>0);
+    base.push([o.p,o.t?1:0,o.t?stepUp(o.g/S.o.fx,[25,50,100,150,200,250,500,1000,2500])*S.o.fx:Math.max(o.g,25*S.o.fx),o.w,o.f==null?0:o.g>S.o.trk?o.f/o.g*100:S.o.fee])}
+  return base.sort((a,b)=>a[0]-b[0])}
 const mk=(name,country,items=[],x={})=>({name,country:country||'',pro:true,fix:null,off:false,at:Date.now(),items,...x});
 let S;
 const I=(card,price,foil=false,qty=1,cond='NM',lang='en')=>({card,price,qty,cond,lang,foil});
 const start=()=>({v:1,wants:'',sellers:[],
- o:{hassle:1,maxk:10,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
+ o:{hassle:1,maxk:25,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
 const APP=window.AndroidApp;
 const stored=t=>{try{const d=JSON.parse(t);return d&&d.v===1&&Array.isArray(d.sellers)&&typeof d.wants==='string'?d:null}catch{return null}};
 // the Android app also keeps its own copy, outside the browser's storage
 try{S=APP?.load&&stored(APP.load())||stored(localStorage.getItem('cmplan'))}catch{}if(!S||S.v!==1){S=null;S=start()}
 if(!S.tbl){S.tbl={};S.o.fx=.8622;S.o.fee??=1;if(+S.o.trk===25)S.o.trk=21.5;delete S.rates;S.sellers.forEach(s=>{s.fix=null;for(const k of['post','tracked','kpost','ktracked'])delete s[k]})}
-if(!S.wiz){S.wiz=[];if(+S.o.maxk===5)S.o.maxk=10}
+if(!S.wiz){S.wiz=[];if(+S.o.maxk===5)S.o.maxk=25}if(!S.o.k25){S.o.k25=1;if(+S.o.maxk===10)S.o.maxk=25}
 let R,plan,force=null,extra=[],undoS=null,tt;
 let sv;const flush=()=>{clearTimeout(sv);sv=0;APP.save(JSON.stringify(S))};
 const save=()=>{try{localStorage.setItem('cmplan',JSON.stringify(S))}catch{}if(APP?.save&&!sv)sv=setTimeout(flush,300)};
@@ -236,7 +244,7 @@ const names=set=>set.map(i=>active()[i].name);
 function toast(t,ms=7000){$('tm').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)}
 function hold(t,ms){undoS=JSON.stringify(S);toast(t,ms)}
 $('undo').onclick=()=>{if(undoS){S=JSON.parse(undoS);undoS=null;fill();draw(true)}$('toast').hidden=true};
-function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:rates(s.country)})),w,{...S.o,cond:+S.o.cond,maxk:+S.o.maxk,seeds:S.wiz.map(z=>[...new Set(z.lines.map(l=>a.findIndex(s=>s.name===l.s)).filter(i=>i>=0))])});
+function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:sellerRates(s)})),w,{...S.o,cond:+S.o.cond,maxk:+S.o.maxk,seeds:S.wiz.map(z=>[...new Set(z.lines.map(l=>a.findIndex(s=>s.name===l.s)).filter(i=>i>=0))])});
   const best=[];for(let k=1;k<=+S.o.maxk;k++)if(R.by[k]?.[0])best.push(R.by[k][0]);
   const m=Math.min(...best.map(b=>b.miss));const rec=best.filter(b=>b.miss===m).sort((x,y)=>x.total+S.o.hassle*x.parcels.length-y.total-S.o.hassle*y.parcels.length)[0];
   if(force){const f=names0(force);plan=f}plan=force&&plan||rec;R.best=best.filter((b,i)=>b.parcels.length<4||b===rec||best.slice(0,i).every(x=>cheaper(b,x)));R.rec=rec}
@@ -252,7 +260,7 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
    const mx=Math.max(...R.best.map(b=>b.total),plan.total),pk=names(plan.set).join('|');
    $('bars').innerHTML=R.best.map(b=>{const k=names(b.set).join('|'),c=b.parcels.length;return`<button class="bar" data-k="${esc(k)}" aria-pressed="${k===pk}"><span>${c} parcel${c>1?'s':''}<small>${b.miss?b.miss+' missing':b===R.rec?'best value':'all cards'}</small></span><span class="trk" style="align-self:center"><i class="c1" style="width:${b.goods/mx*100}%"></i><i class="c2" style="width:${b.post/mx*100}%"></i><i class="c3" style="width:${(b.vat+b.fees)/mx*100}%"></i></span><b style="align-self:center">${gbp(b.total)}</b></button>`}).join('');
    $('pn').textContent=`Cards ${gbp(plan.goods)}, postage ${gbp(plan.post)}, trustee fee ${gbp(plan.fees)}, VAT ${gbp(plan.vat)}.`+(guess?' Set the seller’s country, or type the real postage into the orange box.':'')+(plan===R.rec?'':' You picked this one by hand.');
-   $('plan').innerHTML=plan.parcels.map(p=>{const s=a[p.i];return`<div class="parcel"><h3>${s.demo?esc(s.name):`<a href="https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(s.name)}">${esc(s.name)}</a>`}</h3><span class="note">${esc(NAMES[s.country]||s.country||'Country not set')}${s.demo?', made up':''}</span><ul>${p.lines.map(l=>`<li class="ln"><span>${l.q>1?l.q+' × ':''}${esc(w[l.w].name)}<small>${esc([l.l.it.cond,l.l.it.lang.toUpperCase(),l.l.it.foil?'foil':''].filter(Boolean).join(', '))}</small></span><span>${gbp(l.q*l.l.p)}</span></li>`).join('')}<li class="ln fee"><span>Postage, ${p.tracked?'tracked':'untracked'}${gs(p)?' (guess)':''}</span><span>${gs(p)?`<label class="pp">£<input data-post="${p.i}" aria-label="Real postage from ${esc(s.name)}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${p.post.toFixed(2)}"></label>`:gbp(p.post)}</span></li>${p.fee?`<li class="ln fee"><span>Trustee fee</span><span>${gbp(p.fee)}</span></li>`:''}${p.vat?`<li class="ln fee"><span>VAT</span><span>${gbp(p.vat)}</span></li>`:''}<li class="ln tot"><span>Parcel total</span><span>${gbp(p.goods+p.post+p.fee+p.vat)}</span></li></ul>${p.goods>135&&s.country!=='GB'?'<p class="warn">Over £135, so expect VAT and a handling fee on delivery instead of at checkout.</p>':''}</div>`}).join('')+(plan.short.length?`<div class="parcel"><h3>Still to find</h3><ul>${plan.short.map(x=>`<li class="ln"><span>${esc(x.name)}</span><span>${x.q}</span></li>`).join('')}</ul></div>`:'')}
+   $('plan').innerHTML=plan.parcels.map(p=>{const s=a[p.i];return`<div class="parcel"><h3>${s.demo?esc(s.name):`<a href="https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(s.name)}">${esc(s.name)}</a>`}</h3><span class="note">${esc(NAMES[s.country]||s.country||'Country not set')}${s.demo?', made up':''}</span><ul>${p.lines.map(l=>`<li class="ln"><span>${l.q>1?l.q+' × ':''}${esc(w[l.w].name)}<small>${esc([l.l.it.cond,l.l.it.lang.toUpperCase(),l.l.it.foil?'foil':''].filter(Boolean).join(', '))}</small></span><span>${gbp(l.q*l.l.p)}</span></li>`).join('')}<li class="ln fee"><span>Postage, ${p.tracked?'tracked':'untracked'}${p.real?', confirmed':''}${gs(p)?' (guess)':''}</span><span>${gs(p)?`<label class="pp">£<input data-post="${p.i}" aria-label="Real postage from ${esc(s.name)}" type="number" min="0" step="0.01" inputmode="decimal" placeholder="${p.post.toFixed(2)}"></label>`:gbp(p.post)}</span></li>${p.fee?`<li class="ln fee"><span>Trustee fee</span><span>${gbp(p.fee)}</span></li>`:''}${p.vat?`<li class="ln fee"><span>VAT</span><span>${gbp(p.vat)}</span></li>`:''}<li class="ln tot"><span>Parcel total</span><span>${gbp(p.goods+p.post+p.fee+p.vat)}</span></li></ul>${p.goods>135&&s.country!=='GB'?'<p class="warn">Over £135, so expect VAT and a handling fee on delivery instead of at checkout.</p>':''}</div>`}).join('')+(plan.short.length?`<div class="parcel"><h3>Still to find</h3><ul>${plan.short.map(x=>`<li class="ln"><span>${esc(x.name)}</span><span>${x.q}</span></li>`).join('')}</ul></div>`:'')}
   $('auto').hidden=!force||plan===R.rec;$('copy').disabled=!plan;
   // coverage
   const pick=new Set();plan?.parcels.forEach(p=>p.lines.forEach(l=>pick.add(l.w+'|'+p.i)));
@@ -264,22 +272,23 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   APP?.filter?.(filterQ());wizard();postage();if(all)sellers()}
 // a wizard result priced with the same postage, fee and VAT rules as the plan
 function price(z){const w=wants(),left=new Map(w.map(x=>[norm(x.name),x.qty])),by={};for(const l of z.lines){const k=norm(l.card),q=Math.min(l.qty,left.get(k)||0);if(!q)continue;left.set(k,left.get(k)-q);const b=by[l.s]??={g:0,c:0};b.g+=q*l.price;b.c+=q}
-  let goods=0,post=0,fees=0,vat=0;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],m=quote({fix:s.fix,rates:rates(s.country)},g,c,S.o),f=m[1]?Math.ceil(g*S.o.fee-1e-6)/100:0;goods+=g;post+=m[0];fees+=f;if(s.pro&&s.country!=='GB')vat+=(g+m[0]+f)*S.o.vat/100}
-  return{n:Object.keys(by).length,goods,post,fees,vat,total:goods+post+fees+vat,miss:[...left.values()].reduce((x,y)=>x+y,0),names:Object.keys(by)}}
+  let goods=0,post=0,fees=0,vat=0,real=true;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],h=z.ship?.[n],m=h&&h.c===c&&Math.abs(h.g-g)<.01?h:null,q=m||quote({fix:s.fix,rates:sellerRates(s)},g,c,S.o),p=m?m.p:q[0],f=m?m.fee||0:q[1]&&g>S.o.trk?Math.ceil(g*(q[4]??S.o.fee)-1e-6)/100:0;if(!m)real=false;goods+=g;post+=p;fees+=f;vat+=m?.vat!=null?m.vat:s.pro&&s.country!=='GB'?Math.round((g+p+f)*S.o.vat)/100:0}
+  return{real,n:Object.keys(by).length,goods,post,fees,vat,total:goods+post+fees+vat,miss:[...left.values()].reduce((x,y)=>x+y,0),names:Object.keys(by)}}
 const pageOf=(n,q)=>`https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(n)}/Offers/Singles?${q}`;
 function wizard(){const zs=S.wiz.map(price),link='sortBy=name_asc'+(S.wl?'&idWantslist='+S.wl:'');
   if(!zs.length){$('zn').textContent=APP?'On the Cardmarket tab, run the shopping wizard on your wants list and open its results. They’re added here by themselves. Do it once for cheapest and once for fewest parcels.':'Run the shopping wizard on Cardmarket, copy the whole results page and paste it below under Sellers. Do it once for cheapest and once for fewest parcels.';$('zl').innerHTML='';return}
   const mine=plan?new Set(names(plan.set)):new Set(),wizS=[...new Set(zs.flatMap(z=>z.names))],used=wizS.filter(n=>mine.has(n)),row=(t,x,sub,btn)=>`<div class="grp"><div><b>${t}</b><small>Cards ${gbp(x.goods)}, postage ${gbp(x.post)}, VAT and fee ${gbp(x.vat+x.fees)}.${x.miss?` ${x.miss} card${x.miss>1?'s':''} missing.`:''}${sub}</small></div><b>${gbp(x.total)}</b>${btn}</div>`,pc=n=>n+(n===1?' parcel':' parcels');
-  $('zn').textContent=!plan?'':(used.length?`Your plan uses ${used.length} seller${used.length>1?'s':''} the wizard found: ${used.join(', ')}.`:'None of the wizard’s sellers make your plan cheaper.')+' All prices use the same postage, VAT and fee rules.';
+  $('zn').textContent=!plan?'':(used.length?`Your plan uses ${used.length} seller${used.length>1?'s':''} the wizard found: ${used.join(', ')}.`:'None of the wizard’s sellers make your plan cheaper.')+' Postage marked confirmed was quoted by Cardmarket for that seller. The rest comes from its public rates, which some sellers beat.';
   const thin=S.sellers.filter(s=>s.wiz&&!s.off&&wizS.includes(s.name));
-  $('zl').innerHTML=(plan?row(`Your plan, ${pc(plan.parcels.length)}`,plan,'',''):'')+zs.map((z,i)=>{const d=plan&&plan.miss===z.miss?z.total-plan.total:null;return row(`Wizard, ${pc(z.n)}`,z,d==null?'':Math.abs(d)<.005?' Same cost as your plan.':d>0?` Your plan saves ${gbp(d)}.`:` ${gbp(-d)} cheaper than your plan.`,`<button class="x" data-z="${i}" aria-label="Remove this wizard result">✕</button>`)}).join('')
+  $('zl').innerHTML=(plan?row(`Your plan, ${pc(plan.parcels.length)}`,plan,'',''):'')+zs.map((z,i)=>{const d=plan&&plan.miss===z.miss?z.total-plan.total:null;return row(`${S.wiz[i].cart?'Your basket':'Wizard'}, ${pc(z.n)}`,z,(z.real?'':' Postage is partly estimated. Open this page again to read Cardmarket’s own.')+(d==null?'':Math.abs(d)<.05?' Same cost as your plan.':d>0?` Your plan saves ${gbp(d)}.`:` ${gbp(-d)} cheaper than your plan.`),`<button class="x" data-z="${i}" aria-label="Remove this wizard result">✕</button>`)}).join('')
    +(thin.length?`<h3 style="margin-top:18px">Worth opening</h3><p class="note">Only the cards the wizard picked are known for these sellers. Open their pages to see what else on your list they stock, which could make the plan cheaper.</p><div class="row" style="margin-top:10px">${thin.map(s=>`<a class="btn" style="text-decoration:none;border:1px solid var(--line);border-radius:8px" href="${esc(pageOf(s.name,link))}">${esc(s.name)}</a>`).join('')}</div>`:'')}
 $('zl').onclick=e=>{const b=e.target.closest('[data-z]');if(!b)return;hold('Wizard result removed');S.wiz.splice(+b.dataset.z,1);const keep=new Set(S.wiz.flatMap(z=>z.lines.map(l=>l.s)));S.sellers=S.sellers.filter(s=>!s.wiz||keep.has(s.name));force=null;draw(true)};
-function addWizard(gs){const lines=[];for(const g of gs)for(const i of g.items){const pr=Math.round(i.price*(i.eur?S.o.fx:1)*100)/100;lines.push({s:g.name,card:i.card,price:pr,qty:Math.max(1,i.qty||1)});
-   let s=S.sellers.find(x=>x.name.toLowerCase()===g.name.toLowerCase());if(!s){s=mk(g.name,g.country,[],{wiz:true,pro:g.pro!==false});S.sellers.push(s)}else{lines.at(-1).s=s.name;if(!s.country)s.country=g.country;if(!s.items.length)s.wiz=true}
+function addWizard(gs,cart){const lines=[],ship={};for(const g of gs)for(const i of g.items){const pr=Math.round(i.price*(i.eur?S.o.fx:1)*100)/100;lines.push({s:g.name,card:i.card,price:pr,qty:Math.max(1,i.qty||1)});
+   let s=S.sellers.find(x=>x.name.toLowerCase()===g.name.toLowerCase());if(!s){s=mk(g.name,g.country,[],{wiz:true,pro:g.pro!==false});S.sellers.push(s)}else{lines.at(-1).s=s.name;if(g.pro!=null&&(s.wiz||cart))s.pro=g.pro;if(!s.country)s.country=g.country;if(!s.items.length)s.wiz=true}
    const c=CO.includes(i.condition)?i.condition:'NM',o=s.items.find(x=>norm(x.card)===norm(i.card)&&x.price===pr&&x.cond===c);if(o)o.qty=Math.max(o.qty,i.qty||1);else s.items.push({...I(i.card,pr,!!i.foil,Math.max(1,i.qty||1),c,i.language||''),t:Date.now()});s.at=Date.now()}
+  for(const g of gs){if(!g.ship)continue;const s=S.sellers.find(x=>x.name.toLowerCase()===g.name.toLowerCase()),l=lines.filter(x=>x.s===s.name),gd=l.reduce((t,x)=>t+x.price*x.qty,0),c=l.reduce((t,x)=>t+x.qty,0),k=v=>v==null?v:Math.round(v*(g.ship.eur?S.o.fx:1)*100)/100,h={...g.ship,p:k(g.ship.p),fee:k(g.ship.fee),vat:k(g.ship.vat)};ship[s.name]={g:gd,c,p:h.p,fee:h.fee,vat:h.vat};learn(s,gd,c,h)}
   if(!S.wants.trim()){const m=new Map();lines.forEach(l=>{const k=norm(l.card);m.has(k)?m.get(k).q+=l.qty:m.set(k,{n:l.card,q:l.qty})});S.wants=[...m.values()].map(x=>x.q+' '+x.n).join('\n')}
-  const sig=z=>z.lines.map(l=>[l.s,norm(l.card),l.qty].join()).sort().join('|'),z={at:Date.now(),lines};S.wiz=S.wiz.filter(x=>sig(x)!==sig(z)).slice(-3);S.wiz.push(z);force=null;return`Wizard result added: ${lines.reduce((t,l)=>t+l.qty,0)} cards from ${gs.length} seller${gs.length===1?'':'s'}.`}
+  const sig=z=>z.lines.map(l=>[l.s,norm(l.card),l.qty].join()).sort().join('|'),z={at:Date.now(),lines,ship,cart:!!cart};S.wiz=S.wiz.filter(x=>sig(x)!==sig(z)&&!(cart&&x.cart)).slice(-4);S.wiz.push(z);force=null;return`${cart?'Basket':'Wizard result'} added: ${lines.reduce((t,l)=>t+l.qty,0)} cards from ${gs.length} seller${gs.length===1?'':'s'}.`}
 function postage(){const at=(c,n,v)=>rates(c).find(r=>r[3]>=grams(n)&&r[2]>=v&&(r[1]||v<=S.o.trk)),cell=m=>m?gbp(m[0])+(m[1]?'<small style="display:block">tracked</small>':''):'none';
   const cs=[...new Set([...Object.keys(RT),...Object.keys(S.tbl)])].sort((x,y)=>at(x,4,20)[0]-at(y,4,20)[0]),nw=Object.keys(S.tbl);
   $('rn').textContent=`Read from Cardmarket’s calculator on ${RTD}, before VAT, at £${S.o.fx} to the euro.${nw.length?' Updated from your screenshots since: '+nw.map(c=>NAMES[c]||c).join(', ')+'.':''} ${APP?'':' To refresh a country, add a screenshot of the calculator set to deliver to the UK.'}`;
@@ -313,7 +322,7 @@ const F=['hassle','maxk','cond','lang','foil','vat','trk','fee','fx'];function f
 F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'?v:Math.max(0,+v||0);if(f==='fx'&&!(S.o.fx>0)){S.o.fx=.8622;$('fx').value=.8622}draw()});
 // ---- Android app: Cardmarket opens in the app's other tab and its pages arrive here by themselves
 window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
-window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups);fill();draw(true);return JSON.stringify({text:t})}
+window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart);fill();draw(true);return JSON.stringify({text:t})}
   if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
   const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
   // sorted by name, a card's copies sit together, so only the last card on a cut-off list may have unseen copies
@@ -388,9 +397,17 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
       let rows=[...c.querySelectorAll('tbody tr')].filter(t=>t.querySelector('.card-name'));if(!rows.length)rows=[...c.querySelectorAll('[name^="articleRowMobile"]')];
       const items=rows.map(t=>{const w=words(t).trim(),pr=w.match(PR),lb=labels(t),nm=t.querySelector('.card-name')||[...t.querySelectorAll('span')].find(x=>!x.children.length&&/\p{L}{2}/u.test(x.textContent)&&!/^\d+\s*[x×]$/.test(x.textContent.trim()));
         return{card:(nm?.textContent||'').replace(/\s+/g,' ').trim(),price:pr?money(pr[0]):0,eur:!!pr&&pr[0].includes('€'),qty:+(w.match(/^(\d{1,3})\s*[x×]?\s/i)||[])[1]||1,condition:t.querySelector('.article-condition')?.textContent.trim()||w.match(/\b(MT|NM|EX|GD|LP|PL|PO)\b/)?.[1],language:lb.map(x=>LG[x]).find(Boolean)||'',foil:lb.some(x=>/^foil/i.test(x))}}).filter(i=>i.card&&i.price>0);
-      const lb=labels(c.querySelector('.seller-info')||c);if(items.length)out.push({name:n,country:lb.map(l=>CC[l.toLowerCase().replace(/^.*:\s*/,'')]).find(Boolean)||'',pro:lb.some(l=>/professional|powerseller/i.test(l)),items})}
+      const lb=labels(c.querySelector('.seller-info')||c);const dt=[...c.querySelectorAll('dt')].find(x=>/shipping cost/i.test(x.textContent)),sp=dt?.nextElementSibling?.textContent.match(PR);if(items.length)out.push({ship:sp?{p:money(sp[0]),eur:sp[0].includes('€'),fee:null}:null,name:n,country:lb.map(l=>CC[l.toLowerCase().replace(/^.*:\s*/,'')]).find(Boolean)||'',pro:lb.some(l=>/professional|powerseller/i.test(l)),items})}
     if(out.length&&!out.some(x=>x.pro))out.forEach(x=>x.pro=true);return out},
-  many=d=>{const z=wiz(d);if(z.length)return z;const Q='a[href*="/Products/Singles/"]',U='a[href*="/Users/"]',un=a=>decodeURIComponent((a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1]||''),us=[...d.querySelectorAll(U)].filter(un),out=new Map(),done=new Set(),nP=e=>(words(e).match(PR)||[]).length;
+  cart=d=>{const out=[];for(const c of d.querySelectorAll('section.shipment-block')){const a=c.querySelector('a[href*="/Users/"]'),n=a&&decodeURIComponent((a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1]||'');if(!n)continue;
+      const seen=new Set(),items=[];for(const t of c.querySelectorAll('tr[data-article-id]')){const id=t.dataset.articleId;if(seen.has(id))continue;seen.add(id);const pr=(t.querySelector('td.price')?.textContent||'').match(PR);if(!pr||!t.dataset.name)continue;const lb=labels(t);
+        items.push({card:t.dataset.name,price:money(pr[0]),eur:pr[0].includes('€'),qty:+t.dataset.amount||1,condition:t.querySelector('.article-condition')?.textContent.trim()||'NM',language:lb.map(x=>LG[x]).find(Boolean)||'',foil:lb.some(x=>/^foil/i.test(x))})}
+      const b=c.querySelector('.summary'),m=e=>{const x=(e?.textContent||'').match(PR);return x?{v:money(x[0]),e:x[0].includes('€')}:null},sp=m(b?.querySelector('.shipping-price')),vat=m([...(b?.children||[])].find(x=>/^\s*VAT/i.test(x.textContent)));
+      const lb=labels(c.querySelector('.seller-info')||c),sh=c.querySelector('.shipping-method');
+      if(items.length)out.push({name:n,country:lb.map(l=>CC[l.toLowerCase().replace(/^.*:\s*/,'')]).find(Boolean)||'',pro:lb.some(l=>/professional|powerseller/i.test(l)),items,
+        ship:sp?{p:sp.v,eur:sp.e,fee:m(b.querySelector('.service-cost'))?.v||0,vat:vat?vat.v:0,w:+(sh?.textContent.match(/max\.\s*Weight:\s*(\d+)/i)||[])[1]||0,t:!/no tracking/i.test(sh?.textContent||'')&&/tracked/i.test(sh?.textContent||'')}:null})}
+    if(out.length&&!out.some(x=>x.pro))out.forEach(x=>x.pro=true);return out},
+  many=d=>{const z=wiz(d);if(z.length)return z;const k=cart(d);if(k.length)return k;const Q='a[href*="/Products/Singles/"]',U='a[href*="/Users/"]',un=a=>decodeURIComponent((a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1]||''),us=[...d.querySelectorAll(U)].filter(un),out=new Map(),done=new Set(),nP=e=>(words(e).match(PR)||[]).length;
     for(const a of d.querySelectorAll(Q)){if(!a.textContent.trim())continue;let e=a.closest('tr,[class*="article-row"],[data-article-id],li');if(!e||!nP(e)||e.querySelectorAll(U).length>1){e=a;while(!nP(e)&&e.parentElement&&e.parentElement!==d.body)e=e.parentElement;if(!nP(e)||[...e.querySelectorAll(Q)].some(x=>x.getAttribute('href')!==a.getAttribute('href')))continue}
       if(done.has(e))continue;done.add(e);let u=[...e.querySelectorAll(U)].find(un);if(!u)for(const x of us){if(x.compareDocumentPosition(a)&4)u=x;else break}if(!u)continue;
       const n=un(u),t=words(e).trim(),pr=t.match(PR),p=money(pr[0]);if(!(p>0))continue;const lb=labels(e),q=+(t.match(/^(\d{1,3})\s*[x×]?\s/i)||[])[1]||parseInt(e.querySelector('.item-count')?.textContent)||1;
@@ -414,7 +431,7 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
   tools=(d,q)=>{const L=d.location,at=o=>{const u=new URL(L.href);for(const k in o)o[k]==null?u.searchParams.delete(k):u.searchParams.set(k,o[k]);return u.href},pg=q.page||[1,1];q.next=pg[0]<pg[1]?at({site:pg[0]+1}):'';
     const cur=new URL(L.href).searchParams;const sort=cur.get('sortBy')||'';q.flip=!cur.get('idWantslist')?null:!/^name_/.test(sort)?['Sort A to Z',at({sortBy:'name_asc',site:null})]:![15,100].includes(pg[1])?null:sort==='name_asc'?['Start from Z',at({sortBy:'name_desc',site:null})]:['Start from A',at({sortBy:'name_asc',site:null})];
     q.wl=cur.get('idWantslist')||'';q.search=cur.get('name')||'';const fk=['idLanguages','condition','isFoil'];q.filtered=fk.some(k=>cur.get(k));q.nofilter=q.filtered?at({idLanguages:null,condition:null,isFoil:null,site:null}):'';return q};
-  return d=>{const w=d.location?.pathname||'';if(/wizard|shoppingcart/i.test(w))return{groups:many(d)};if(/\/wants\/[^/]+/i.test(w))return{...list(d),wl:(w.match(/\/wants\/(\d+)/i)||[])[1]||''};const q=one(d);if(d.location?.href.startsWith('http'))tools(d,q);else if(d.querySelector('.detailed-result-card')||new Set(many(d).map(g=>g.name)).size>1&&!(q.name&&q.page))q.groups=many(d);if(!q.groups&&!q.items.length&&!d.location){const l=list(d);if(l.wants.length>1)Object.assign(q,l)}return q}
+  return d=>{const w=d.location?.pathname||'';if(/wizard|shoppingcart/i.test(w))return{groups:many(d),cart:/shoppingcart/i.test(w)};if(/\/wants\/[^/]+/i.test(w))return{...list(d),wl:(w.match(/\/wants\/(\d+)/i)||[])[1]||''};const q=one(d);if(d.location?.href.startsWith('http'))tools(d,q);else if(d.querySelector('.detailed-result-card,section.shipment-block')||new Set(many(d).map(g=>g.name)).size>1&&!(q.name&&q.page)){q.groups=many(d);q.cart=!!d.querySelector('section.shipment-block')}if(!q.groups&&!q.items.length&&!d.location){const l=list(d);if(l.wants.length>1)Object.assign(q,l)}return q}
 }
 const readDoc=makeReader(NAMES),parsePage=h=>readDoc(new DOMParser().parseFromString(h,'text/html'));
 // a page shows only some of a seller's copies, so earlier finds stay (the plan uses the cheapest) until they are 12 hours old
@@ -433,7 +450,7 @@ function useList(q,mode){const n=q.wants.length,mine=wants(),k=l=>l.map(x=>norm(
 window.plannerWants=(q,mode)=>JSON.stringify(q?.wants?.length?useList(q,mode):{text:''});
 function pasted(html){let q;try{q=parsePage(html)}catch{return false}
   if(q.wants){const t=useList(q,S.auto?'use':'add');$('st').textContent=t.text;toast('Wants list updated');return true}
-  if(q.groups){undoS=JSON.stringify(S);const t=addWizard(q.groups);$('st').textContent=t;fill();draw(true);toast('Wizard result added',20000);$('wz').scrollIntoView();return true}if(!q.items.length||!q.name)return false;
+  if(q.groups){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart);$('st').textContent=t;fill();draw(true);toast('Wizard result added',20000);$('wz').scrollIntoView();return true}if(!q.items.length||!q.name)return false;
   undoS=JSON.stringify(S);last='';const e=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());refresh(e,q.items);
   const m=merge({sellers:[q]},new Set([e?.name]));const s=S.sellers.find(x=>x.name.toLowerCase()===q.name.toLowerCase());
   if(q.page&&q.page[1]>1)m.push(`That was page ${q.page[0]} of ${q.page[1]}. Paste the other pages too.`);if(!s.country)m.push('Its country didn’t copy across, so set the country code below for the right postage.');

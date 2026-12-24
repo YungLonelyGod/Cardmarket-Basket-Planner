@@ -15,6 +15,7 @@ Open the latest release on your phone, download `basket-planner.apk` and open it
 3. Tap the blue number beside a seller, then **Next page** until it says the seller is done. **Start from Z** and **Check missing** cover lists too long for Cardmarket to show whole. **This list** takes you back to pick the next seller.
    Set condition, language and foil under **Your rules** first and seller pages only load listings that fit, which means fewer pages.
 4. Run Cardmarket's shopping wizard on the same list and open its results, to compare them with your plan and add its sellers to the mix.
+   Wizard results and your basket also show what each seller really charges for postage, which can be well under Cardmarket's public rates. The planner remembers it.
 5. Go back to the Planner tab for the best split.
 
 The app only reads seller pages you open yourself. Your lists stay on the phone.
