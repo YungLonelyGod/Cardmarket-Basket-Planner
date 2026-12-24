@@ -104,6 +104,8 @@ public class MainActivity extends Activity {
         String ukLabel = "";
         String seller = "";
         JSONArray missing = new JSONArray();
+        JSONObject caps = new JSONObject(); // each card's own price limit: euros for the address, pounds to show
+        String limit = "";
         final Set<String> tried = new HashSet<>();
 
         Tab(String url) {
@@ -547,9 +549,12 @@ public class MainActivity extends Activity {
         }
         if (card == null || cur.seller.isEmpty()) return;
         cur.tried.add(card);
-        String kept = filter.replaceAll("&?maxPrice=[\\d.]+", ""); // these are the dear ones, so no price limit
+        String kept = filter.replaceAll("&?maxPrice=[\\d.]+", ""); // the card's own limit instead
+        JSONArray cap = cur.caps.optJSONArray(card);
+        boolean capped = cap != null && cap.optString(0).matches("\\d+\\.\\d\\d");
+        cur.limit = capped ? cap.optString(1) : "";
         go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(cur.seller)
-                + "/Offers/Singles?" + (kept.isEmpty() ? "" : kept + "&") + "sortBy=price_asc&name=" + Uri.encode(card));
+                + "/Offers/Singles?" + (kept.isEmpty() ? "" : kept + "&") + (capped ? "maxPrice=" + cap.optString(0) + "&" : "") + "sortBy=price_asc&name=" + Uri.encode(card));
     }
 
     private Button tab(String text) {
@@ -865,9 +870,12 @@ public class MainActivity extends Activity {
             JSONArray missing = result.optJSONArray("missing");
             t.missing = missing == null ? new JSONArray() : missing;
             t.done = result.optBoolean("done");
+            JSONObject caps = result.optJSONObject("caps");
+            t.caps = caps == null ? new JSONObject() : caps;
             text = "Added. " + result.optString("text");
         } else if (!search.isEmpty()) {
-            text = t.seller + " has no copies of " + search + (t.filtered ? " that fit your rules." : ".");
+            boolean limited = !t.limit.isEmpty() && Uri.parse(url).getQueryParameter("maxPrice") != null;
+            text = t.seller + " has no copies of " + search + (limited ? " up to " + t.limit : "") + (t.filtered ? " that fit your rules." : ".");
         } else if (t.filtered) {
             t.done = true;
             text = "Nothing from this seller fits your rules.";
