@@ -151,7 +151,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
 <div id="toast" role="status" hidden><span id="tm"></span><button id="undo">Undo</button></div>
 <script>
 /*SOLVER*/
-const norm=s=>String(s).split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const norm=s=>String(s).split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
 const CO=['MT','NM','EX','GD','LP','PL','PO'];
 // Cardmarket: 4 cards to 20 g, 17 to 50 g, 40 to 100 g; beyond that 2.5 g a card
 const grams=c=>c<=4?20:c<=17?50:c<=40?100:c*2.5;
@@ -322,7 +322,7 @@ const refs=()=>{const o={};for(const k in S.ref||{})if(S.ref[k].p)o[k]=S.ref[k].
 const refOf=n=>(S.ref?.[norm(n)]?.p||0)*S.o.fx,fair=n=>{const p=refOf(n);const m=+S.o.lim||2;return p?m>1?Math.max(p*m,p+.75):p:1/0},tooDear=(n,p)=>{const f=refOf(n);return+S.o.over&&f?p>f*S.o.over+.5:false};
 let refBusy=false,refWait=0;
 async function getRefs(){if(!APP||refBusy||Date.now()<refWait)return;const old=Date.now()-1728e5,need=wants().filter(w=>!(S.ref?.[norm(w.name)]?.at>old));if(!need.length)return;refBusy=true;let ok=false;
-  try{const q=[];let c=[];const front=n=>n.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').replace(/["\\]/g,'').trim(),len=l=>l.reduce((t,w)=>t+front(w.name).length+7,30);for(const w of need){if(c.length&&len([...c,w])>850){q.push(c);c=[]}c.push(w)}q.push(c);
+  try{const q=[];let c=[];const front=n=>n.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').replace(/["\\]/g,'').trim(),len=l=>l.reduce((t,w)=>t+front(w.name).length+7,30);for(const w of need){if(c.length&&len([...c,w])>850){q.push(c);c=[]}c.push(w)}q.push(c);
     for(const g of q){const u='https://api.scryfall.com/cards/search?unique=cards&q='+encodeURIComponent('cheapest:eur ('+g.map(w=>'!"'+front(w.name)+'"').join(' or ')+')'),x=await fetch(u,{headers:{Accept:'application/json'}});if(!x.ok&&x.status!==404)throw x.status;const d=x.ok?await x.json():{data:[]},got={};
       for(const card of d.data||[]){const v=+(card.prices?.eur||card.prices?.eur_foil||0);for(const n of[card.name,...(card.card_faces||[]).map(f=>f.name)])if(v>0)got[norm(n||'')]=v}
       S.ref??={};for(const w of g)S.ref[norm(w.name)]={p:got[norm(w.name)]||0,at:Date.now()};ok=true;await new Promise(z=>setTimeout(z,600))}
@@ -409,7 +409,7 @@ window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
 window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';undoS=JSON.stringify(S);const t=addOffers(q);draw(true);const l=worth();return JSON.stringify({text:t+(plan?` Best plan now ${gbp(plan.total)}.`:''),next:l[0]?[l[0].name,cardUrl(l[0].name)]:null,left:l.length})}
   if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart);fill();draw(true);return JSON.stringify({text:t})}
   if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
-  const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
+  const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
   // sorted by name, a card's copies sit together, so only the last card on a cut-off list may have unseen copies
   const pg=q.page||[1,1],tail=plain(q.items.at(-1).card);s.edge=(s.edge||[]).filter(e=>!(q.search&&(norm(e)===norm(q.search)||q.items.some(i=>norm(i.card)===norm(e)))));
   if(!q.search&&[15,100].includes(pg[1])&&pg[0]===pg[1]&&!s.edge.some(e=>norm(e)===norm(tail)))s.edge.push(tail);save();
@@ -428,7 +428,7 @@ if(APP){$('bk').onclick=()=>APP.backup(JSON.stringify(S));$('rs').onclick=()=>AP
 // the rules above in Cardmarket's own filter names: 1 is English, conditions run from 1 (mint) to 7 (poor)
 const filterQ=()=>S.o.pf===false?'':[S.o.lang==='en'&&'idLanguages=1',+S.o.cond<6&&'condition='+(+S.o.cond+1),S.o.foil&&'isFoil='+(S.o.foil==='no'?'N':'Y'),capFor()&&'maxPrice='+(capFor().cap/S.o.fx).toFixed(2)].filter(Boolean).join('&');
 // price limits for the app's buttons, as [euros for the address, pounds to show]
-const cut=v=>[(v/S.o.fx).toFixed(2),gbp(v)],limits=()=>{const c=capFor(true);return JSON.stringify({page:c?cut(c.cap):null,cards:S.o.cap===false?{}:Object.fromEntries(wants().filter(w=>fair(w.name)<1/0).map(w=>[w.name.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').trim(),cut(fair(w.name))]))})};
+const cut=v=>[(v/S.o.fx).toFixed(2),gbp(v)],limits=()=>{const c=capFor(true);return JSON.stringify({page:c?cut(c.cap):null,cards:S.o.cap===false?{}:Object.fromEntries(wants().filter(w=>fair(w.name)<1/0).map(w=>[w.name.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').trim(),cut(fair(w.name))]))})};
 window.plannerWhole=on=>{S.o.whole=!!on;fill();draw();save();return'ok'};
 const ruleQ=()=>S.o.lang||+S.o.cond<6||S.o.foil;
 const fits=i=>CO.indexOf(i.condition)<=+S.o.cond&&!(S.o.lang&&i.language&&i.language!==S.o.lang)&&!(S.o.foil==='no'&&i.foil)&&!(S.o.foil==='yes'&&!i.foil);

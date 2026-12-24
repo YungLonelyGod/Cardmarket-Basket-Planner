@@ -961,7 +961,7 @@ public class MainActivity extends Activity {
             String plain = t.filtered ? null : sellerList(Uri.parse(url));
             boolean on = Uri.parse(url).getQueryParameter("maxPrice") != null;
             JSONArray whole = limitsNow().optJSONArray("page");
-            if (Uri.parse(url).getQueryParameter("idWantslist") != null && (on || whole != null)) {
+            if (Uri.parse(url).getQueryParameter("idWantslist") != null && (on || whole != null && !(result != null && result.optBoolean("done") && t.nextUrl.isEmpty()))) {
                 String bare = firstPage(withoutLimit(url));
                 t.limitUrl = on ? bare : bare.replaceFirst("\\?", "?maxPrice=" + whole.optString(0) + "&");
                 t.limitLabel = on ? "Remove price limit" : "Limit to " + whole.optString(1);
