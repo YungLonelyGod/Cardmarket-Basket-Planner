@@ -104,8 +104,10 @@ public class MainActivity extends Activity {
         String ukLabel = "";
         String seller = "";
         JSONArray missing = new JSONArray();
-        JSONObject caps = new JSONObject(); // each card's own price limit: euros for the address, pounds to show
         String limit = "";
+        String anyUrl = "";
+        String limitUrl = "";
+        String limitLabel = "";
         final Set<String> tried = new HashSet<>();
 
         Tab(String url) {
@@ -114,7 +116,7 @@ public class MainActivity extends Activity {
 
         void clearTools() {
             ask = help = done = filtered = false;
-            nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = "";
+            nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = anyUrl = limitUrl = "";
         }
     }
 
@@ -142,6 +144,9 @@ public class MainActivity extends Activity {
     private Button flip;
     private Button rules;
     private volatile String filter = "";
+    private volatile String limits = ""; // price limits: euros for the address, pounds to show
+    private Button anyPrice;
+    private Button limit;
     private Button check;
     private Button useList;
     private Button addList;
@@ -448,6 +453,7 @@ public class MainActivity extends Activity {
         flip.setText(cur.flipLabel);
         rules.setText(cur.filtered ? "No filters" : "Use my rules");
         nextCard.setText(cur.cardLabel);
+        limit.setText(cur.limitLabel);
         uk.setText(cur.ukLabel);
         help.setText("Copy details");
         int left = 0;
@@ -461,6 +467,8 @@ public class MainActivity extends Activity {
         visible(next, !cur.nextUrl.isEmpty());
         visible(flip, !cur.flipUrl.isEmpty());
         visible(rules, !cur.rulesUrl.isEmpty());
+        visible(anyPrice, !cur.anyUrl.isEmpty());
+        visible(limit, !cur.limitUrl.isEmpty());
         visible(check, left > 0 && isSeller(cur.url) && !cur.loading);
         visible(help, cur.help);
     }
@@ -493,6 +501,16 @@ public class MainActivity extends Activity {
         flip.setOnClickListener(v -> go(cur.flipUrl));
         rules = tab("Use my rules");
         rules.setOnClickListener(v -> go(cur.rulesUrl));
+        anyPrice = tab("Any price");
+        anyPrice.setTextColor(getColor(R.color.hot));
+        anyPrice.setOnClickListener(v -> go(cur.anyUrl));
+        limit = tab("Limit prices");
+        limit.setOnClickListener(v -> {
+            String url = cur.limitUrl;
+            // remembered for the next sellers too
+            planner.evaluateJavascript("window.plannerWhole(" + url.contains("maxPrice=") + ")", null);
+            go(url);
+        });
         doneBack = tab("Close, back to list");
         doneBack.setTextColor(getColor(R.color.hot));
         doneBack.setOnClickListener(v -> {
@@ -526,7 +544,7 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants(cur, "use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants(cur, "add"));
-        for (Button b : new Button[] {useList, addList, doneBack, nextCard, next, flip, uk, rules, check, help, pause}) row.addView(b);
+        for (Button b : new Button[] {useList, addList, anyPrice, doneBack, nextCard, next, check, limit, flip, uk, rules, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -550,7 +568,7 @@ public class MainActivity extends Activity {
         if (card == null || cur.seller.isEmpty()) return;
         cur.tried.add(card);
         String kept = filter.replaceAll("&?maxPrice=[\\d.]+", ""); // the card's own limit instead
-        JSONArray cap = cur.caps.optJSONArray(card);
+        JSONArray cap = limitsNow().optJSONObject("cards") == null ? null : limitsNow().optJSONObject("cards").optJSONArray(card);
         boolean capped = cap != null && cap.optString(0).matches("\\d+\\.\\d\\d");
         cur.limit = capped ? cap.optString(1) : "";
         go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(cur.seller)
@@ -811,6 +829,15 @@ public class MainActivity extends Activity {
                 + url.getEncodedQuery()).build().toString();
     }
 
+    private JSONObject limitsNow() {
+        JSONObject o = object(limits);
+        return o == null ? new JSONObject() : o;
+    }
+
+    private static String withoutLimit(String url) {
+        return url.replaceAll("([?&])maxPrice=[^&#]*&?", "$1").replaceAll("[?&]$", "");
+    }
+
     private static String firstPage(String url) {
         return url.replaceAll("([?&])site=\\d+&?", "$1").replaceAll("[?&]$", "");
     }
@@ -870,12 +897,14 @@ public class MainActivity extends Activity {
             JSONArray missing = result.optJSONArray("missing");
             t.missing = missing == null ? new JSONArray() : missing;
             t.done = result.optBoolean("done");
-            JSONObject caps = result.optJSONObject("caps");
-            t.caps = caps == null ? new JSONObject() : caps;
             text = "Added. " + result.optString("text");
         } else if (!search.isEmpty()) {
             boolean limited = !t.limit.isEmpty() && Uri.parse(url).getQueryParameter("maxPrice") != null;
             text = t.seller + " has no copies of " + search + (limited ? " up to " + t.limit : "") + (t.filtered ? " that fit your rules." : ".");
+            if (limited) {
+                t.anyUrl = withoutLimit(url);
+                text += " Tap Any price to look for dearer ones.";
+            }
         } else if (t.filtered) {
             t.done = true;
             text = "Nothing from this seller fits your rules.";
@@ -897,6 +926,13 @@ public class MainActivity extends Activity {
             t.flipUrl = other == null ? "" : other.optString(1);
             t.flipLabel = other == null ? "" : other.optString(0);
             String plain = t.filtered ? null : sellerList(Uri.parse(url));
+            boolean on = Uri.parse(url).getQueryParameter("maxPrice") != null;
+            JSONArray whole = limitsNow().optJSONArray("page");
+            if (Uri.parse(url).getQueryParameter("idWantslist") != null && (on || whole != null)) {
+                String bare = firstPage(withoutLimit(url));
+                t.limitUrl = on ? bare : bare.replaceFirst("\\?", "?maxPrice=" + whole.optString(0) + "&");
+                t.limitLabel = on ? "Remove price limit" : "Limit to " + whole.optString(1);
+            }
             t.rulesUrl = t.filtered ? page.optString("nofilter") : plain == null || filter.isEmpty() ? "" : firstPage(plain);
         }
         say(t, text);
@@ -1013,6 +1049,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void filter(String query) {
             filter = query != null && query.matches("(idLanguages=\\d+|condition=[1-7]|isFoil=[YN]|maxPrice=[\\d.]+|&)*") ? query : "";
+        }
+
+        @JavascriptInterface
+        public void limits(String json) {
+            limits = json == null ? "" : json;
         }
 
         @JavascriptInterface
