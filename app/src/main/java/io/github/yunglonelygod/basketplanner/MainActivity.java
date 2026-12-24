@@ -547,8 +547,9 @@ public class MainActivity extends Activity {
         }
         if (card == null || cur.seller.isEmpty()) return;
         cur.tried.add(card);
+        String kept = filter.replaceAll("&?maxPrice=[\\d.]+", ""); // these are the dear ones, so no price limit
         go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(cur.seller)
-                + "/Offers/Singles?" + (filter.isEmpty() ? "" : filter + "&") + "sortBy=price_asc&name=" + Uri.encode(card));
+                + "/Offers/Singles?" + (kept.isEmpty() ? "" : kept + "&") + "sortBy=price_asc&name=" + Uri.encode(card));
     }
 
     private Button tab(String text) {
@@ -798,7 +799,8 @@ public class MainActivity extends Activity {
         if (path == null || !path.contains("/Offers/Singles") || url.getQueryParameter("idWantslist") == null) return null;
         boolean sorted = url.getQueryParameter("sortBy") != null;
         boolean addRules = !filter.isEmpty() && url.getQueryParameter("idLanguages") == null
-                && url.getQueryParameter("condition") == null && url.getQueryParameter("isFoil") == null;
+                && url.getQueryParameter("condition") == null && url.getQueryParameter("isFoil") == null
+                && url.getQueryParameter("maxPrice") == null;
         if (sorted && !addRules) return null;
         return url.buildUpon().encodedQuery((addRules ? filter + "&" : "") + (sorted ? "" : "sortBy=name_asc&")
                 + url.getEncodedQuery()).build().toString();
@@ -872,6 +874,14 @@ public class MainActivity extends Activity {
         } else {
             t.help = true;
             text = "Couldn’t read any cards on this page.";
+        }
+        if (!search.isEmpty() && !t.done) {
+            int left = 0;
+            for (int i = 0; i < t.missing.length(); i++) if (!t.tried.contains(t.missing.optString(i))) left++;
+            if (left == 0) {
+                t.done = true;
+                text += " That was the last one to check.";
+            }
         }
         if (page != null && search.isEmpty()) {
             t.nextUrl = page.optString("next");
@@ -994,7 +1004,7 @@ public class MainActivity extends Activity {
         /** The planner's rules as Cardmarket filter settings, or nothing. */
         @JavascriptInterface
         public void filter(String query) {
-            filter = query != null && query.matches("(idLanguages=\\d+|condition=[1-7]|isFoil=[YN]|&)*") ? query : "";
+            filter = query != null && query.matches("(idLanguages=\\d+|condition=[1-7]|isFoil=[YN]|maxPrice=[\\d.]+|&)*") ? query : "";
         }
 
         @JavascriptInterface
