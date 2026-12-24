@@ -13,6 +13,7 @@ Open the latest release on your phone, download `basket-planner.apk` and open it
 1. On the Cardmarket tab, sign in.
 2. Open one of your wants lists. Its cards are copied to the planner. (You can also type or paste cards on the Planner tab.)
 3. Tap the blue number beside a seller, then **Next page** until it says the seller is done. **Start from Z** and **Check missing** cover lists too long for Cardmarket to show whole. **This list** takes you back to pick the next seller.
+   Set condition, language and foil under **Your rules** first and seller pages only load listings that fit, which means fewer pages.
 4. Run Cardmarket's shopping wizard on the same list and open its results, to compare them with your plan and add its sellers to the mix.
 5. Go back to the Planner tab for the best split.
 

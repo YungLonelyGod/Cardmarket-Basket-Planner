@@ -91,6 +91,9 @@ public class MainActivity extends Activity {
     private Button help;
     private Button next;
     private Button flip;
+    private Button rules;
+    private String rulesUrl = "";
+    private volatile String filter = "";
     private Button check;
     private Button useList;
     private Button addList;
@@ -223,6 +226,8 @@ public class MainActivity extends Activity {
         next.setOnClickListener(v -> go(nextUrl));
         flip = tab("Start from Z");
         flip.setOnClickListener(v -> go(flipUrl));
+        rules = tab("Use my rules");
+        rules.setOnClickListener(v -> go(rulesUrl));
         check = tab("Check missing");
         check.setOnClickListener(v -> checkMissing());
         help = tab("Copy details");
@@ -241,7 +246,7 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants("use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants("add"));
-        for (Button b : new Button[] {useList, addList, next, flip, check, help, pause}) row.addView(b);
+        for (Button b : new Button[] {useList, addList, next, flip, rules, check, help, pause}) row.addView(b);
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -253,7 +258,8 @@ public class MainActivity extends Activity {
     private void clearTools() {
         nextUrl = "";
         flipUrl = "";
-        for (Button b : new Button[] {useList, addList, next, flip, check, help}) b.setVisibility(View.GONE);
+        rulesUrl = "";
+        for (Button b : new Button[] {useList, addList, next, flip, rules, check, help}) b.setVisibility(View.GONE);
         help.setText("Copy details");
     }
 
@@ -277,7 +283,7 @@ public class MainActivity extends Activity {
         if (card == null || seller.isEmpty()) return;
         tried.add(card);
         go("https://www.cardmarket.com/en/Magic/Users/" + Uri.encode(seller)
-                + "/Offers/Singles?sortBy=price_asc&name=" + Uri.encode(card));
+                + "/Offers/Singles?" + (filter.isEmpty() ? "" : filter + "&") + "sortBy=price_asc&name=" + Uri.encode(card));
     }
 
     private void showMissing() {
@@ -402,7 +408,7 @@ public class MainActivity extends Activity {
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 if (!request.isForMainFrame()) return false;
                 if (isMarket(request.getUrl())) {
-                    String sorted = byName(request.getUrl());
+                    String sorted = sellerList(request.getUrl());
                     if (sorted == null || request.isRedirect()) return false;
                     view.loadUrl(sorted);
                     return true;
@@ -496,12 +502,23 @@ public class MainActivity extends Activity {
         });
     }
 
-    /** A list filtered by a wants list is only in a sensible order, and only shown whole, when sorted by name. */
-    private static String byName(Uri url) {
+    /**
+     * A list filtered by a wants list is only in a sensible order, and only shown whole, when sorted by name.
+     * The planner's rules go first: Cardmarket can ignore filters that come after the sort.
+     */
+    private String sellerList(Uri url) {
         String path = url.getPath();
-        if (path == null || !path.contains("/Offers/Singles") || url.getQueryParameter("idWantslist") == null
-                || url.getQueryParameter("sortBy") != null) return null;
-        return url.buildUpon().encodedQuery("sortBy=name_asc&" + url.getEncodedQuery()).build().toString();
+        if (path == null || !path.contains("/Offers/Singles") || url.getQueryParameter("idWantslist") == null) return null;
+        boolean sorted = url.getQueryParameter("sortBy") != null;
+        boolean addRules = !filter.isEmpty() && url.getQueryParameter("idLanguages") == null
+                && url.getQueryParameter("condition") == null && url.getQueryParameter("isFoil") == null;
+        if (sorted && !addRules) return null;
+        return url.buildUpon().encodedQuery((addRules ? filter + "&" : "") + (sorted ? "" : "sortBy=name_asc&")
+                + url.getEncodedQuery()).build().toString();
+    }
+
+    private static String firstPage(String url) {
+        return url.replaceAll("([?&])site=\\d+&?", "$1").replaceAll("[?&]$", "");
     }
 
     private void rememberList(String url) {
@@ -552,7 +569,9 @@ public class MainActivity extends Activity {
             if (missing == null) missing = new JSONArray();
             status.setText("Added. " + result.optString("text"));
         } else if (!search.isEmpty()) {
-            status.setText(seller + " has no copies of " + search + ".");
+            status.setText(seller + " has no copies of " + search + (page.optBoolean("filtered") ? " that fit your rules." : "."));
+        } else if (page != null && page.optBoolean("filtered")) {
+            status.setText("Nothing from this seller fits your rules.");
         } else {
             status.setText("Couldn’t read any cards on this page.");
             help.setVisibility(View.VISIBLE);
@@ -562,6 +581,11 @@ public class MainActivity extends Activity {
             JSONArray other = page.optJSONArray("flip");
             flipUrl = other == null ? "" : other.optString(1);
             if (other != null) flip.setText(other.optString(0));
+            boolean filtered = page.optBoolean("filtered");
+            String plain = filtered ? null : sellerList(Uri.parse(url));
+            rulesUrl = filtered ? page.optString("nofilter") : plain == null ? "" : firstPage(plain);
+            rules.setText(filtered ? "No filters" : "Use my rules");
+            rules.setVisibility(rulesUrl.isEmpty() || !filtered && filter.isEmpty() ? View.GONE : View.VISIBLE);
             next.setVisibility(nextUrl.isEmpty() ? View.GONE : View.VISIBLE);
             flip.setVisibility(flipUrl.isEmpty() ? View.GONE : View.VISIBLE);
         }
@@ -671,6 +695,12 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public void openMarket() {
             runOnUiThread(() -> show(true));
+        }
+
+        /** The planner's rules as Cardmarket filter settings, or nothing. */
+        @JavascriptInterface
+        public void filter(String query) {
+            filter = query != null && query.matches("(idLanguages=\\d+|condition=[1-7]|isFoil=[YN]|&)*") ? query : "";
         }
 
         @JavascriptInterface

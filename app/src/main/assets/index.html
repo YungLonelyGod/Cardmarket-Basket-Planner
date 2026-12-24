@@ -50,7 +50,7 @@ label{font-weight:500;font-size:15px;display:grid;gap:5px}
 input,select,textarea{font:400 16px/1.4 Rubik,system-ui,sans-serif;color:var(--ink);background:var(--bg);border:1px solid var(--line);border-radius:8px;padding:9px 10px;min-height:44px;width:100%}
 textarea{min-height:190px;resize:vertical}
 input[type=checkbox]{width:22px;min-height:22px;accent-color:var(--act);flex:none}
-.ck{display:flex;align-items:center;gap:10px;min-height:44px}
+.ck[hidden]{display:none!important}.ck{display:flex;align-items:center;gap:10px;min-height:44px}
 .grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,230px),1fr));gap:16px;margin-top:16px;align-items:end}
 .two{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,340px),1fr));gap:28px}
 details{border:1px solid var(--line);border-radius:10px;background:var(--bg);margin-top:10px}
@@ -109,6 +109,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <label for="cond">Worst condition<select id="cond"><option value="6">Any<option value="1">Near Mint<option value="2">Excellent<option value="3">Good<option value="4">Light Played<option value="5">Played</select></label>
  <label for="lang">Language<select id="lang"><option value="">Any<option value="en">English only</select></label>
  <label for="foil">Foils<select id="foil"><option value="">Allow<option value="no">No foils<option value="yes">Foils only</select></label>
+ <label class="ck inapp" for="rf" hidden style="grid-column:1/-1;display:flex"><input type="checkbox" id="rf">Only load listings that fit these condition, language and foil rules</label>
  <label for="vat">VAT on overseas pro sellers (%)<input id="vat" type="number" min="0" step="1" inputmode="decimal"></label>
  <label for="trk">Tracked post when cards exceed (£)<input id="trk" type="number" min="0" step="0.5" inputmode="decimal"></label>
  <label for="fee">Trustee fee on tracked parcels (%)<input id="fee" type="number" min="0" step="0.1" inputmode="decimal"></label>
@@ -260,7 +261,7 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const have=new Set(w.map(c=>norm(c.name)));extra=[...new Map(a.flatMap(s=>s.items).filter(i=>!have.has(norm(i.card))).map(i=>[norm(i.card),i.card])).values()];
   $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}, ${R.need} in total.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
   if($('ax'))$('ax').onclick=()=>{hold('Cards added');S.wants=S.wants.trim()+'\n'+extra.map(e=>'1 '+e).join('\n');fill();draw()};
-  wizard();postage();if(all)sellers()}
+  APP?.filter?.(filterQ());wizard();postage();if(all)sellers()}
 // a wizard result priced with the same postage, fee and VAT rules as the plan
 function price(z){const w=wants(),left=new Map(w.map(x=>[norm(x.name),x.qty])),by={};for(const l of z.lines){const k=norm(l.card),q=Math.min(l.qty,left.get(k)||0);if(!q)continue;left.set(k,left.get(k)-q);const b=by[l.s]??={g:0,c:0};b.g+=q*l.price;b.c+=q}
   let goods=0,post=0,fees=0,vat=0;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],m=quote({fix:s.fix,rates:rates(s.country)},g,c,S.o),f=m[1]?Math.ceil(g*S.o.fee-1e-6)/100:0;goods+=g;post+=m[0];fees+=f;if(s.pro&&s.country!=='GB')vat+=(g+m[0]+f)*S.o.vat/100}
@@ -308,21 +309,28 @@ $('rmall').onclick=()=>{hold('All sellers removed',20000);S.sellers=[];S.wiz=[];
 $('again').onclick=()=>{hold('Sellers and wants list cleared',20000);S.sellers=[];S.wants='';S.wiz=[];S.wl='';S.stock={};S.auto=false;force=null;$('st').textContent='';fill();draw(true)};
 $('demo').onclick=()=>{if(!S.wants.trim()&&!S.sellers.length){S.wants=['Panharmonicon','Sunblast Angel','Blessed Sanctuary','Stonehorn Dignitary','Eldrazi Confluence','Beza, the Bounding Spring'].map(n=>'1 '+n).join('\n');fill()}if(S.sellers.some(s=>s.demo)){hold('Made-up sellers removed');S.sellers=S.sellers.filter(s=>!s.demo);draw(true);return}hold('Three made-up sellers added');const w=wants();[['Example A','DE',.82],['Example B','DE',.9],['Example C','IT',.75]].forEach(([n,c,f],x)=>{S.sellers=S.sellers.filter(s=>s.name!==n);S.sellers.push(mk(n,c,w.filter((_,i)=>(i+x)%3).map((q,i)=>I(q.name,Math.round((2+((i*7+x*5)%11))*f*100)/100,false,4)),{demo:true}))});draw(true)};
 $('copy').onclick=async()=>{const a=active(),w=wants(),t=plan.parcels.map(p=>a[p.i].name+'\n'+p.lines.map(l=>`${l.q} ${w[l.w].name} ${gbp(l.l.p)}`).join('\n')).join('\n\n');try{if(APP)APP.copy(t);else await navigator.clipboard.writeText(t);$('copy').textContent='Copied'}catch{$('copy').textContent='Copy blocked here'}setTimeout(()=>$('copy').textContent='Copy shopping list',2000)};
-const F=['hassle','maxk','cond','lang','foil','vat','trk','fee','fx'];function fill(){$('wt').value=S.wants;F.forEach(f=>$(f).value=S.o[f])}
+const F=['hassle','maxk','cond','lang','foil','vat','trk','fee','fx'];function fill(){$('rf').checked=S.o.pf!==false;$('wt').value=S.wants;F.forEach(f=>$(f).value=S.o[f])}
 F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'?v:Math.max(0,+v||0);if(f==='fx'&&!(S.o.fx>0)){S.o.fx=.8622;$('fx').value=.8622}draw()});
 // ---- Android app: Cardmarket opens in the app's other tab and its pages arrive here by themselves
 window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
 window.plannerCollect=q=>{if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups);fill();draw(true);return JSON.stringify({text:t})}
   if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
-  const s=f(),have=new Set(s.items.map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
+  const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split('//')[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
   // sorted by name, a card's copies sit together, so only the last card on a cut-off list may have unseen copies
   const pg=q.page||[1,1],tail=plain(q.items.at(-1).card);s.edge=(s.edge||[]).filter(e=>!(q.search&&(norm(e)===norm(q.search)||q.items.some(i=>norm(i.card)===norm(e)))));
   if(!q.search&&[15,100].includes(pg[1])&&pg[0]===pg[1]&&!s.edge.some(e=>norm(e)===norm(tail)))s.edge.push(tail);save();
+  // check the filter did what it says
+  if(fl&&!q.search&&!S.auto){const on=new Set(w.map(x=>norm(x.name))),off=q.items.filter(i=>!on.has(norm(i.card))).length;if(off>q.items.length/2){S.o.pf=false;fill();draw();return JSON.stringify({text:'Cardmarket dropped your wants list when filtering, so this is their whole shop. Tap No filters. Filtering is now off for other sellers.',seller:s.name,missing:[],bad:true})}}
+  const wrong=fl?q.items.filter(i=>!fits(i)).length:0,whole=fl&&pg[0]===pg[1]&&!q.search&&!s.edge.length;
   const n=w.length-miss.length,k=S.stock?.[s.name]||0,all=k&&n>=k,more=!q.search&&pg[0]<pg[1];
-  const t=all?more?`all ${k} cards they stock are found, but the next page may have a cheaper ${tail}.`:s.edge.length?`all ${k} cards they stock are found. Tap Check missing to look for a cheaper ${s.edge[0]}.`:`all ${k} cards they stock are found. That’s this seller done.`:k?`${n} of the ${k} cards they stock.`:S.auto?`${n} different cards so far. Open your wants list to count against it.`:`${n} of ${w.length} cards on your list.`;
-  return JSON.stringify({text:`${s.name}: ${t}${pg[1]>1?` Page ${pg[0]} of ${pg[1]}.`:''}`,seller:s.name,missing:[...s.edge,...(all?[]:miss.map(x=>plain(x.name)))]})};
+  const t=all?more?`all ${k} cards they stock are found, but the next page may have a cheaper ${tail}.`:s.edge.length?`all ${k} cards they stock are found. Tap Check missing to look for a cheaper ${s.edge[0]}.`:`all ${k} cards they stock are found. That’s this seller done.`:fl?whole?`${n} cards that fit your rules. That’s this seller done.`:`${n} cards that fit your rules so far.`:k?`${n} of the ${k} cards they stock.`:S.auto?`${n} different cards so far. Open your wants list to count against it.`:`${n} of ${w.length} cards on your list.`;
+  return JSON.stringify({text:`${s.name}: ${t}${pg[1]>1?` Page ${pg[0]} of ${pg[1]}.`:''}${wrong?' Cardmarket ignored some of your filters here, but the plan still follows your rules.':''}`,seller:s.name,missing:[...s.edge,...(all||whole?[]:miss.map(x=>plain(x.name)))]})};
 window.plannerRestore=t=>{const d=stored(t);if(!d){$('st').textContent='That file isn’t a Basket Planner backup.';return}undoS=JSON.stringify(S);S=d;S.tbl??={};S.wiz??=[];force=null;fill();draw(true);flush();$('st').textContent=`Backup restored: ${S.sellers.length} sellers and ${wants().length} cards.`;toast('Backup restored',20000)};
 if(APP){$('bk').onclick=()=>APP.backup(JSON.stringify(S));$('rs').onclick=()=>APP.restore();document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
+// the rules above in Cardmarket's own filter names: 1 is English, conditions run from 1 (mint) to 7 (poor)
+const filterQ=()=>S.o.pf===false?'':[S.o.lang==='en'&&'idLanguages=1',+S.o.cond<6&&'condition='+(+S.o.cond+1),S.o.foil&&'isFoil='+(S.o.foil==='no'?'N':'Y')].filter(Boolean).join('&');
+const fits=i=>CO.indexOf(i.condition)<=+S.o.cond&&!(S.o.lang&&i.language&&i.language!==S.o.lang)&&!(S.o.foil==='no'&&i.foil)&&!(S.o.foil==='yes'&&!i.foil);
+$('rf').onchange=()=>{S.o.pf=$('rf').checked;draw()};
 let wd;$('wt').oninput=()=>{S.wants=$('wt').value;S.auto=false;S.from='';clearTimeout(wd);wd=setTimeout(()=>draw(true),400)};
 // ---- reading screenshots
 const PROMPT=()=>`You are reading Cardmarket (trading card marketplace) pages. Extract the data exactly as shown; never guess a value you cannot read.
@@ -405,7 +413,7 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
   // where the app's buttons go: next page, and the other end of a list too long for Cardmarket to show whole
   tools=(d,q)=>{const L=d.location,at=o=>{const u=new URL(L.href);for(const k in o)o[k]==null?u.searchParams.delete(k):u.searchParams.set(k,o[k]);return u.href},pg=q.page||[1,1];q.next=pg[0]<pg[1]?at({site:pg[0]+1}):'';
     const cur=new URL(L.href).searchParams;const sort=cur.get('sortBy')||'';q.flip=!cur.get('idWantslist')?null:!/^name_/.test(sort)?['Sort A to Z',at({sortBy:'name_asc',site:null})]:![15,100].includes(pg[1])?null:sort==='name_asc'?['Start from Z',at({sortBy:'name_desc',site:null})]:['Start from A',at({sortBy:'name_asc',site:null})];
-    q.wl=cur.get('idWantslist')||'';q.search=cur.get('name')||'';return q};
+    q.wl=cur.get('idWantslist')||'';q.search=cur.get('name')||'';const fk=['idLanguages','condition','isFoil'];q.filtered=fk.some(k=>cur.get(k));q.nofilter=q.filtered?at({idLanguages:null,condition:null,isFoil:null,site:null}):'';return q};
   return d=>{const w=d.location?.pathname||'';if(/wizard|shoppingcart/i.test(w))return{groups:many(d)};if(/\/wants\/[^/]+/i.test(w))return{...list(d),wl:(w.match(/\/wants\/(\d+)/i)||[])[1]||''};const q=one(d);if(d.location?.href.startsWith('http'))tools(d,q);else if(d.querySelector('.detailed-result-card')||new Set(many(d).map(g=>g.name)).size>1&&!(q.name&&q.page))q.groups=many(d);if(!q.groups&&!q.items.length&&!d.location){const l=list(d);if(l.wants.length>1)Object.assign(q,l)}return q}
 }
 const readDoc=makeReader(NAMES),parsePage=h=>readDoc(new DOMParser().parseFromString(h,'text/html'));
@@ -421,7 +429,7 @@ function useList(q,mode){const n=q.wants.length,mine=wants(),k=l=>l.map(x=>norm(
   const next=[...m.values()],same=k(next)===k(mine),num=l=>`${l.length} different card${l.length===1?'':'s'}, ${l.reduce((t,x)=>t+x.qty,0)} in total`,dbl=mine.length===next.length&&k(mine)===k(next.map(x=>({...x,qty:x.qty*2}))),ours=S.from&&S.from===q.wl;
   if(mode==='ask'&&mine.length&&!S.auto&&!same&&!dbl&&!ours)return{text:`This list has ${num(next)}. Your planner has ${num(mine)}.`,ask:true};
   if(q.wl)S.wl=q.wl;S.stock=mode==='add'?{...(S.stock||{}),...(q.stock||{})}:q.stock||{};
-  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;S.from=mode==='add'?'':q.wl;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${num(next)}.`:`List copied: ${num(next)}.`}}
+  if(!same){undoS=JSON.stringify(S);S.wants=next.map(x=>x.qty+' '+x.name).join('\n')}S.auto=false;S.from=mode==='add'?'':q.wl;force=null;fill();draw(true);return{text:mode==='add'?`Planner list now has ${num(next)}.`:`List copied: ${num(next)}.${APP&&!filterQ()&&S.o.pf!==false?' To shorten sellers’ pages, set condition, language and foil under Your rules on the Planner tab.':''}`}}
 window.plannerWants=(q,mode)=>JSON.stringify(q?.wants?.length?useList(q,mode):{text:''});
 function pasted(html){let q;try{q=parsePage(html)}catch{return false}
   if(q.wants){const t=useList(q,S.auto?'use':'add');$('st').textContent=t.text;toast('Wants list updated');return true}
