@@ -15,6 +15,7 @@ import android.os.SystemClock;
 import android.text.TextUtils;
 import android.util.AtomicFile;
 import android.view.Gravity;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.webkit.CookieManager;
@@ -87,6 +88,7 @@ public class MainActivity extends Activity {
         String status = "";
         boolean loading;
         boolean read;
+        boolean reading; // the buttons below belong to the page before, so they are greyed out
         int visit;
         boolean failed;
         boolean toSellers;
@@ -119,6 +121,11 @@ public class MainActivity extends Activity {
         String nextSeller = "";
         String nextSellerLabel = "";
         boolean toBasket;
+        String listPage = ""; // the last page seen of this seller's list, to come back to after looking a card up
+        int listNo = 1;
+        String listBack = "";
+        String listBackLabel = "";
+        boolean midList;
         final Set<String> tried = new HashSet<>();
 
         Tab(String url) {
@@ -126,8 +133,8 @@ public class MainActivity extends Activity {
         }
 
         void clearTools() {
-            ask = help = done = filtered = toBasket = false;
-            findUrl = nextSeller = "";
+            ask = help = done = filtered = toBasket = midList = false;
+            findUrl = nextSeller = listBack = "";
             nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = anyUrl = limitUrl = "";
         }
     }
@@ -162,6 +169,10 @@ public class MainActivity extends Activity {
     private Button find;
     private Button nextSeller;
     private Button basket;
+    private Button listBack;
+    private Button[] tools;
+    private Tab toolsFor;
+    private long toolsAt;
     private Button check;
     private Button useList;
     private Button addList;
@@ -472,11 +483,25 @@ public class MainActivity extends Activity {
         reload.setContentDescription(cur.loading ? "Stop" : "Refresh");
 
         status.setText(cur.status);
+        boolean busy = cur.loading || cur.reading;
+        for (Button b0 : tools) {
+            b0.setEnabled(!busy);
+            b0.setAlpha(busy ? 0.4f : 1f);
+        }
+        if (busy) { // keep the buttons where they are until the new page's are ready
+            if (toolsFor != cur) for (Button b0 : tools) visible(b0, false);
+            toolsFor = cur;
+            toolsAt = 0;
+            return;
+        }
+        toolsFor = cur;
+        if (toolsAt == 0) toolsAt = SystemClock.elapsedRealtime();
         flip.setText(cur.flipLabel);
         rules.setText(cur.filtered ? "No filters" : "Use my rules");
         nextCard.setText(cur.cardLabel);
         limit.setText(cur.limitLabel);
         find.setText(cur.findLabel);
+        listBack.setText(cur.listBackLabel);
         nextSeller.setText(cur.nextSellerLabel);
         uk.setText(cur.ukLabel);
         help.setText("Copy details");
@@ -494,10 +519,11 @@ public class MainActivity extends Activity {
         visible(anyPrice, !cur.anyUrl.isEmpty());
         visible(limit, !cur.limitUrl.isEmpty());
         visible(find, !cur.findUrl.isEmpty());
+        visible(listBack, !cur.listBack.isEmpty());
         visible(nextSeller, !cur.nextSeller.isEmpty());
         nextSeller.setTextColor(cur.done ? getColor(R.color.hot) : Color.WHITE);
         visible(basket, cur.toBasket);
-        visible(check, cur.buy == null && left > 0 && isSeller(cur.url) && !cur.loading);
+        visible(check, cur.buy == null && left > 0 && isSeller(cur.url) && !cur.midList);
         visible(help, cur.help);
     }
 
@@ -507,6 +533,7 @@ public class MainActivity extends Activity {
 
     private void say(Tab t, String text) {
         t.status = text;
+        t.reading = false;
         if (t == cur) render();
     }
 
@@ -517,10 +544,18 @@ public class MainActivity extends Activity {
         status = new TextView(this);
         status.setTextColor(Color.WHITE);
         status.setTextSize(15);
-        status.setPadding(dp(16), dp(10), dp(16), dp(2));
-        bar.addView(status);
+        status.setPadding(dp(16), dp(10), dp(8), dp(2));
+        LinearLayout top = new LinearLayout(this);
+        top.addView(status, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bar.addView(top);
 
-        LinearLayout row = new LinearLayout(this);
+        LinearLayout row = new LinearLayout(this) {
+            @Override
+            public boolean onInterceptTouchEvent(MotionEvent e) {
+                // buttons that have only just appeared could catch a tap meant for another one
+                return SystemClock.elapsedRealtime() - toolsAt < 400;
+            }
+        };
         row.setPadding(dp(4), 0, dp(4), 0);
         next = tab("Next page");
         next.setTextColor(getColor(R.color.hot));
@@ -580,7 +615,13 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants(cur, "use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants(cur, "add"));
-        for (Button b : new Button[] {useList, addList, anyPrice, find, nextSeller, basket, doneBack, nextCard, next, check, limit, flip, uk, rules, help, pause}) row.addView(b);
+        listBack = tab("Back to list");
+        listBack.setTextColor(getColor(R.color.hot));
+        listBack.setOnClickListener(v -> go(cur.listBack));
+        tools = new Button[] {useList, addList, next, check, listBack, anyPrice, find, nextSeller, basket, doneBack, nextCard, limit, flip, uk, rules, help};
+        for (Button b : tools) row.addView(b);
+        pause.setTextSize(14); // kept apart from the rest, so it never moves
+        top.addView(pause, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
         HorizontalScrollView scroller = new HorizontalScrollView(this);
         scroller.setHorizontalScrollBarEnabled(false);
         scroller.addView(row);
@@ -592,6 +633,8 @@ public class MainActivity extends Activity {
     private void go(String url) {
         if (url == null || url.isEmpty() || cur.web == null || !isMarket(Uri.parse(url))) return;
         say(cur, "Opening…");
+        read(cur);
+        render();
         cur.web.loadUrl(url);
     }
 
@@ -662,6 +705,7 @@ public class MainActivity extends Activity {
     }
 
     private void bought(Tab t, int visit, JSONObject o) {
+        if (o == null) t.reading = false;
         if (o == null || t.web == null || t.buy == null || visit != t.visit) return;
         boolean was = t.done;
         t.done = o.optBoolean("done");
@@ -679,6 +723,17 @@ public class MainActivity extends Activity {
     /** evaluateJavascript hands back JSON, which is safe to pass on as a literal. */
     private static String literal(String json) {
         return json == null ? "null" : json.replace("\u2028", "\\u2028").replace("\u2029", "\\u2029");
+    }
+
+    /** Greys the buttons until the page has been read, but never for good. */
+    private void read(Tab t) {
+        t.reading = true;
+        int visit = t.visit;
+        status.postDelayed(() -> {
+            if (!t.reading || visit != t.visit) return;
+            t.reading = false;
+            if (t == cur) render();
+        }, 8000);
     }
 
     private void checkMissing() {
@@ -883,6 +938,7 @@ public class MainActivity extends Activity {
                     return;
                 }
                 t.title = name(url, view.getTitle());
+                read(t);
                 rememberList(url);
                 drawChips();
                 if (t == cur) render();
@@ -934,6 +990,7 @@ public class MainActivity extends Activity {
     /** Reads the tab's page, if it is one the planner can use, and hands it over. Works for tabs opened behind too. */
     private void collect(Tab t) {
         t.clearTools();
+        read(t);
         String url = t.web.getUrl();
         if (paused && t.buy == null) {
             say(t, "Paused. Pages are not being added.");
@@ -1018,7 +1075,11 @@ public class MainActivity extends Activity {
     }
 
     private void report(Tab t, String url, boolean many, boolean slow, JSONObject page, JSONObject result) {
-        if (t.web == null || !url.equals(t.web.getUrl())) return; // moved on already
+        if (t.web == null) return;
+        if (!url.equals(t.web.getUrl())) { // moved on already
+            t.reading = false;
+            return;
+        }
         boolean ok = result != null && !result.optString("text").isEmpty();
         if (many) {
             if (ok) {
@@ -1075,6 +1136,22 @@ public class MainActivity extends Activity {
                 t.done = true;
                 text += " That was the last one to check.";
             }
+        }
+        boolean listed = Uri.parse(url).getQueryParameter("idWantslist") != null;
+        if (search.isEmpty() && listed) {
+            JSONArray at = page == null ? null : page.optJSONArray("page");
+            t.listPage = url;
+            t.listNo = at == null ? 1 : at.optInt(0, 1);
+            t.midList = page != null && !page.optString("next").isEmpty();
+        } else if (path(url).equalsIgnoreCase(path(t.listPage))) {
+            t.listBack = t.listPage;
+            t.listBackLabel = "Back to page " + t.listNo;
+        } else if (listUrl != null) { // the whole shop, with no list page to go back to
+            String id = path(listUrl).replaceAll(".*/", "");
+            String mine = "https://www.cardmarket.com" + Uri.encode(path(url), "/") + "?idWantslist=" + id;
+            String sorted = sellerList(Uri.parse(mine));
+            t.listBack = sorted == null ? mine : sorted;
+            t.listBackLabel = "Only my list";
         }
         if (page != null && search.isEmpty()) {
             t.nextUrl = page.optString("next");

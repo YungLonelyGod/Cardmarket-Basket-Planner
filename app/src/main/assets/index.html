@@ -138,7 +138,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <label class="ck inapp" for="rw_" hidden style="grid-column:1/-1;display:flex"><input type="checkbox" id="rw_"><span>Use a limit on sellers’ pages too<small id="rx_" style="display:block;color:var(--mut);font-weight:400"></small></span></label>
  <label class="ck inapp" for="rf" hidden style="grid-column:1/-1;display:flex"><input type="checkbox" id="rf">Only load listings that fit these condition, language and foil rules</label>
  <label for="hassle">Each extra parcel must save (£)<input id="hassle" type="number" min="0" step="0.5" inputmode="decimal"></label>
- <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15<option>20<option>25</select></label></div>
+ <label for="maxk">Most parcels<select id="maxk"><option>1<option>2<option>3<option>4<option>5<option>6<option>8<option>10<option>15<option>20<option>25<option>30<option>40<option value="60">Any number</select></label></div>
  <div class="row" style="margin-top:20px"><button id="rok" class="main">Use these rules</button></div></div></section>
 <section class="band alt"><div class="in"><h2>Postage and tax</h2><p class="note" id="rn"></p>
  <details><summary><b>Every country’s rates</b><span>Cheapest first</span></summary><div class="scroll" style="margin:0;border-width:1px 0 0;border-radius:0"><table id="rt"></table></div></details>
@@ -205,9 +205,20 @@ function solve(sellers,wants,o){
   const pool=[],put=(k,l)=>pool[k]=top([...(pool[k]||[]),...l]),lv=new Set(live);
   for(const sd of o.seeds||[]){const u=[...new Set(sd)].filter(i=>lv.has(i));if(u.length)put(u.length,[ev(u)])}
   if(by[6]&&lim>6)put(6,by[6].slice(0,4).map(x=>ev(x.set)));
-  for(let k=6;k<lim;k++)if(pool[k])put(k+1,pool[k].flatMap(p=>live.filter(i=>!p.set.includes(i)).map(i=>ev([...p.set,i]))));
+  // growing stops once more parcels have stopped helping
+  let gb=1/0,gm=1/0,flat=0;for(let k=6;k<lim&&flat<4;k++)if(pool[k]){put(k+1,pool[k].flatMap(p=>live.filter(i=>!p.set.includes(i)).map(i=>ev([...p.set,i]))));const x=pool[k+1]?.slice().sort(cmp)[0];if(x&&(x.miss<gm||x.miss===gm&&x.total<gb-1e-9)){gm=x.miss;gb=x.total;flat=0}else flat++}
   for(let k=pool.length-1;k>1;k--)if(pool[k])put(k-1,pool[k].flatMap(p=>p.set.map(i=>ev(p.set.filter(x=>x!==i)))));
   pool.forEach((l,k)=>{const f=l.filter(r=>r.miss<need).map((x,j)=>full(x,W>120?99:j)).filter(x=>x.set.length&&!x.idle);if(f.length)by[k]=uniq([...(by[k]||[]),...f]).sort(cmp).slice(0,12)});
+  // then improve the best of those, and every earlier answer handed in, by adding, dropping and swapping sellers.
+  // earlier answers are kept as they are too, so new sellers can never make the plan dearer
+  if(live.length>6){const hs=+o.hassle||0,val=x=>x.total+hs*x.set.length,less=(a,b)=>a.miss<b.miss||a.miss===b.miss&&val(a)<val(b)-1e-7,cap=Math.min(live.length,o.maxk||6),t0=Date.now(),
+      add=x=>{let f=full(x,W>120?99:0),g=0;while(f.idle&&g++<9)f=full(ev(f.parcels.map(p=>p.i)),W>120?99:0);const k=f.set.length;if(k&&!f.idle&&k<=cap)by[k]=uniq([...(by[k]||[]),f]).sort(cmp).slice(0,12);return f},
+      climb=(b,ms)=>{const t1=Date.now();for(;;){let c=b;const inn=new Set(b.set);for(const i of live){if(inn.has(i)?b.set.length<2:b.set.length>=cap)continue;const e=ev(inn.has(i)?b.set.filter(x=>x!==i):[...b.set,i]);if(less(e,c))c=e}
+        if(c===b)out:for(const i of b.set){const rest=b.set.filter(x=>x!==i);for(const j of live){if(inn.has(j))continue;const e=ev([...rest,j]);if(less(e,c))c=e}if(Date.now()-t1>ms)break out}
+        if(c===b||Date.now()-t1>ms)return c;b=c}};
+    const starts=[];for(const sd of o.seeds||[]){const u=[...new Set(sd)].filter(i=>lv.has(i));if(u.length&&u.length<=cap)starts.push(add(ev(u)))}
+    const known=by.flat().filter(x=>x&&x.set.length<=cap).sort((a,b)=>a.miss-b.miss||val(a)-val(b)).slice(0,3);
+    for(const x of uniq([...known,...starts])){if(Date.now()-t0>700)break;add(climb(ev(x.set),350))}}
   return{by,L,need,approx:approx||lim>6};
 }
 /*END*/
@@ -260,13 +271,14 @@ const mk=(name,country,items=[],x={})=>({name,country:country||'',pro:true,fix:n
 let S;
 const I=(card,price,foil=false,qty=1,cond='NM',lang='en')=>({card,price,qty,cond,lang,foil});
 const start=()=>({v:1,wants:'',sellers:[],
- o:{hassle:1,maxk:25,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
+ o:{hassle:0,maxk:60,k60:1,cond:6,lang:'',foil:'',vat:20,trk:21.5,fee:1,fx:.8622},tbl:{}});
 const APP=window.AndroidApp;
 const stored=t=>{try{const d=JSON.parse(t);return d&&d.v===1&&Array.isArray(d.sellers)&&typeof d.wants==='string'?d:null}catch{return null}};
 // the Android app also keeps its own copy, outside the browser's storage
 try{S=APP?.load&&stored(APP.load())||stored(localStorage.getItem('cmplan'))}catch{}if(!S||S.v!==1){S=null;S=start()}
 if(!S.tbl){S.tbl={};S.o.fx=.8622;S.o.fee??=1;if(+S.o.trk===25)S.o.trk=21.5;delete S.rates;S.sellers.forEach(s=>{s.fix=null;for(const k of['post','tracked','kpost','ktracked'])delete s[k]})}
 if(!S.wiz){S.wiz=[];if(+S.o.maxk===5)S.o.maxk=25}if(!S.o.k25){S.o.k25=1;if(+S.o.maxk===10)S.o.maxk=25}
+if(!S.o.k60){S.o.k60=1;if(+S.o.maxk===25)S.o.maxk=60;if(+S.o.hassle===1)S.o.hassle=0}
 let R,plan,force=null,extra=[],undoS=null,tt;
 let sv;const flush=()=>{clearTimeout(sv);sv=0;APP.save(JSON.stringify(S))};
 const save=()=>{try{localStorage.setItem('cmplan',JSON.stringify(S))}catch{}if(APP?.save&&!sv)sv=setTimeout(flush,300)};
@@ -277,10 +289,14 @@ const names=set=>set.map(i=>active()[i].name);
 function toast(t,ms=7000){$('tm').textContent=t;$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,ms)}
 function hold(t,ms){undoS=JSON.stringify(S);toast(t,ms)}
 $('undo').onclick=()=>{if(undoS){S=JSON.parse(undoS);undoS=null;fill();draw(true)}$('toast').hidden=true};
-function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:sellerRates(s)})),w,{...S.o,ref:refs(),cond:+S.o.cond,maxk:+S.o.maxk,seeds:S.wiz.map(z=>[...new Set(z.lines.map(l=>a.findIndex(s=>s.name===l.s)).filter(i=>i>=0))])});
+function calc(){const w=wants(),a=active();R=solve(a.map(s=>({...s,rates:sellerRates(s)})),w,{...S.o,ref:refs(),cond:+S.o.cond,maxk:+S.o.maxk,seeds:[S.best?.set||[],...S.wiz.map(z=>z.lines.map(l=>l.s))].map(l=>[...new Set(l.map(n=>a.findIndex(s=>s.name===n)).filter(i=>i>=0))])});
   const best=[];for(let k=1;k<=+S.o.maxk;k++)if(R.by[k]?.[0])best.push(R.by[k][0]);
   const m=Math.min(...best.map(b=>b.miss));const rec=best.filter(b=>b.miss===m).sort((x,y)=>x.total+S.o.hassle*x.parcels.length-y.total-S.o.hassle*y.parcels.length)[0];
-  if(force){const f=names0(force);plan=f}plan=force&&plan||rec;R.best=best.filter((b,i)=>b.parcels.length<4||b===rec||best.slice(0,i).every(x=>cheaper(b,x)));R.rec=rec}
+  if(force){const f=names0(force);plan=f}plan=force&&plan||rec;if(rec)S.best={set:rec.set.map(i=>a[i].name),total:rec.total,miss:rec.miss,need:R.need,parcels:rec.parcels.map(p=>({n:a[p.i].name,x:p.post+p.fee+p.vat,l:p.lines.map(l=>[w[l.w].name,l.l.p,l.l.it.cond,l.l.it.lang,l.l.it.foil?1:0,l.q])}))};R.best=best.filter((b,i)=>b.parcels.length<4||b===rec||best.slice(0,i).every(x=>cheaper(b,x)));R.rec=rec}
+// if the best plan did get dearer, say what really changed
+function risen(o){const b=S.best;if(!o||!b||b.miss!==o.miss||b.need!==o.need)return'';if(b.total<=o.total+.005)return'';const gone=[];
+  for(const p of o.parcels){const s=S.sellers.find(s=>s.name===p.n&&!s.off);for(const[n,pr,c,l,f,q]of p.l){const k=norm(n);if(!s||s.items.filter(i=>norm(i.card)===k&&i.price<=pr+.001&&CO.indexOf(i.cond)<=Math.max(CO.indexOf(c),+S.o.cond)).reduce((t,i)=>t+i.qty,0)<q)gone.push(`${n} at ${gbp(pr)} from ${p.n}`)}}
+  return` That’s ${gbp(b.total-o.total)} more than before, because ${gone.length?`${gone.slice(0,2).join(' and ')}${gone.length>2?` and ${gone.length-2} more`:''} ${gone.length>1?'have':'has'} gone`:'postage or VAT for one of your sellers is now known to be higher'}.`}
 const cheaper=(x,y)=>x.miss<y.miss||x.miss===y.miss&&x.total<y.total-.005;
 function names0(key){for(const g of R.by)for(const r of g||[])if(names(r.set).join('|')===key)return r;force=null;return null}
 function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
@@ -316,10 +332,10 @@ const slugOf=n=>n.replace(/\(V\.?\s*\d+\)/i,'').normalize('NFD').replace(/[\u030
 const cardUrl=n=>{const q=[S.o.lang==='en'&&'language=1',+S.o.cond<6&&'minCondition='+(+S.o.cond+1),S.o.foil&&'isFoil='+(S.o.foil==='no'?'N':'Y')].filter(Boolean).join('&');return'https://www.cardmarket.com'+(S.links?.[norm(n)]||'/en/Magic/Cards/'+slugOf(n))+(S.o.pf!==false&&q?'?'+q:'')};
 const landed=o=>(o.price+rates(o.k)[0][0])*(o.pro&&o.k!=='GB'?1+S.o.vat/100:1);
 function addOffers(q){const w=wants(),sl=x=>slugOf(x).toLowerCase(),t=w.find(x=>norm(x.name)===norm(q.card.name))||w.find(x=>sl(x.name)===q.card.slug.toLowerCase().replace(/-v\d+$/,''));if(!t)return`${q.card.name||'This card'} isn’t on your list, so nothing was added.`;
-  const k=norm(t.name),old=S.offers?.[k],ls=[...(old&&Date.now()-old.at<432e5?old.l:[])],seen=new Set(ls.map(o=>[o.s,o.price,o.condition,o.language,o.foil].join('|')));let n=0;
+  const now=Date.now(),here=new Set(q.offers.map(o=>o.s)),k=norm(t.name),old=S.offers?.[k],ls=[...(old&&Date.now()-old.at<1728e5?old.l:[])].map(o=>({...o,t:o.t||old.at})).filter(o=>now-o.t<1728e5&&!(here.has(o.s)&&now-o.t>18e5)),seen=new Set(ls.map(o=>[o.s,o.price,o.condition,o.language,o.foil].join('|')));let n=0;
   // the same seller often lists identical copies one by one
   const grp=new Map();for(const o of q.offers){const id=[o.s,o.price,o.condition,o.language,o.foil].join('|'),g=grp.get(id);g?g.qty+=o.qty:grp.set(id,{...o})}
-  for(const o of grp.values()){const x={...o,price:Math.round(o.price*(o.eur?S.o.fx:1)*100)/100};delete x.eur;const id=[x.s,x.price,x.condition,x.language,x.foil].join('|');if(seen.has(id))continue;seen.add(id);ls.push(x);n++}
+  for(const o of grp.values()){const x={...o,price:Math.round(o.price*(o.eur?S.o.fx:1)*100)/100};delete x.eur;const id=[x.s,x.price,x.condition,x.language,x.foil].join('|');x.t=now;if(seen.has(id)){const e=ls.find(o=>[o.s,o.price,o.condition,o.language,o.foil].join('|')===id);if(e)e.t=now;continue}seen.add(id);ls.push(x);n++}
   (S.offers??={})[k]={at:Date.now(),name:t.name,l:ls.sort((a,b)=>landed(a)-landed(b)).slice(0,120)};useOffers();return`${t.name}: ${q.offers.length} offers read${n<grp.size?`, ${n} new`:''}.`}
 // What each card usually costs: Cardmarket's price for its cheapest printing, which Scryfall publishes daily. In pounds; 0 means none known.
 const refs=()=>{const o={};for(const k in S.ref||{})if(S.ref[k].p)o[k]=S.ref[k].p*S.o.fx;return o};
@@ -334,10 +350,10 @@ async function getRefs(){if(!APP||refBusy||Date.now()<refWait)return;const old=D
 // One price limit for a seller's whole list: set aside up to six dear cards, to be looked up by name, if that brings the limit well down
 function capFor(any){const l=wants().map(w=>({n:w.name,f:fair(w.name)})),known=l.filter(x=>x.f<1/0).sort((a,b)=>b.f-a.f);if(!any&&!S.o.whole||known.length<8||l.length-known.length>l.length/4)return null;let i=0;for(let k=1;k<=6&&k<known.length;k++)if(known[k].f<=known[i].f*.75)i=k;return{cap:Math.ceil(Math.max(1,known[i].f)*10)/10,dear:[...known.slice(0,i),...l.filter(x=>x.f===1/0)].map(x=>x.n)}}
 // Hundreds of small sellers would swamp the search, so keep those that could matter: the cheapest few for each card with postage, and any that stock several cards
-function useOffers(){const all=Object.values(S.offers||{}).filter(o=>Date.now()-o.at<432e5),on=new Set(wants().map(w=>norm(w.name))),own=new Map(S.sellers.filter(s=>!s.card).map(s=>[s.name.toLowerCase(),s])),was=new Map(S.sellers.filter(s=>s.card).map(s=>[s.name,s])),by=new Map(),best=new Set();
-  for(const c of all){if(!on.has(norm(c.name)))continue;let i=0;const mineSeen=new Set();for(const o of c.l){if(!fits(o))continue;const e=by.get(o.s)||{o,cards:new Set(),items:[],sum:0};by.set(o.s,e);e.items.push({...I(c.name,o.price,o.foil,o.qty,CO.includes(o.condition)?o.condition:'NM',o.language),t:c.at});if(!e.cards.has(c.name)){e.cards.add(c.name);e.sum+=landed(o)}if(i<4&&!mineSeen.has(o.s)&&!own.has(o.s.toLowerCase())){mineSeen.add(o.s);best.add(o.s);i++}}}
+function useOffers(){const inPlan=new Set(S.best?.set||[]),all=Object.values(S.offers||{}).filter(o=>Date.now()-o.at<1728e5),on=new Set(wants().map(w=>norm(w.name))),own=new Map(S.sellers.filter(s=>!s.card).map(s=>[s.name.toLowerCase(),s])),was=new Map(S.sellers.filter(s=>s.card).map(s=>[s.name,s])),by=new Map(),best=new Set();
+  for(const c of all){if(!on.has(norm(c.name)))continue;let i=0;const mineSeen=new Set();for(const o of c.l){if(!fits(o))continue;const e=by.get(o.s)||{o,cards:new Set(),items:[],sum:0};by.set(o.s,e);e.items.push({...I(c.name,o.price,o.foil,o.qty,CO.includes(o.condition)?o.condition:'NM',o.language),t:o.t||c.at});if(!e.cards.has(c.name)){e.cards.add(c.name);e.sum+=landed(o)}if(i<4&&!mineSeen.has(o.s)&&!own.has(o.s.toLowerCase())){mineSeen.add(o.s);best.add(o.s);i++}}}
   for(const[n,e]of by){const s=own.get(n.toLowerCase());if(!s)continue;if(!s.wiz&&!s.pk)s.pro=e.o.pro;for(const it of e.items)if(!s.items.some(x=>norm(x.card)===norm(it.card)&&x.price===it.price&&x.cond===it.cond&&!!x.foil===it.foil))s.items.push(it)}
-  const rest=[...by].filter(([n])=>!own.has(n.toLowerCase())),many=rest.filter(([,e])=>e.cards.size>1).sort((a,b)=>b[1].cards.size-a[1].cards.size||a[1].sum/a[1].cards.size-b[1].sum/b[1].cards.size).slice(0,25).map(x=>x[0]),keep=new Set([...many,...[...best].sort((a,b)=>by.get(a).sum-by.get(b).sum)].slice(0,45));
+  const rest=[...by].filter(([n])=>!own.has(n.toLowerCase())),many=rest.filter(([,e])=>e.cards.size>1).sort((a,b)=>b[1].cards.size-a[1].cards.size||a[1].sum/a[1].cards.size-b[1].sum/b[1].cards.size).slice(0,25).map(x=>x[0]),keep=new Set([...rest.map(x=>x[0]).filter(n=>inPlan.has(n)),...many,...[...best].sort((a,b)=>by.get(a).sum-by.get(b).sum)].slice(0,45+inPlan.size));
   S.sellers=S.sellers.filter(s=>!s.card);for(const n of keep){const e=by.get(n),w=was.get(n);S.sellers.push(mk(n,e.o.k,e.items,{card:true,pro:e.o.pro,obs:w?.obs,off:!!w?.off,fix:w?.fix??null}))}}
 // cards where another offer could save the most: missing ones, then those costing most with their share of the parcel
 function worth(){const w=wants(),fresh=n=>{const o=S.offers?.[norm(n)];return o&&Date.now()-o.at<432e5},l=[];if(plan){const a=active();for(const x of plan.short)l.push({name:x.name,score:1e6,why:'Not found yet'});
@@ -410,9 +426,9 @@ function fill(){$('rc_').checked=S.o.cap!==false;$('rw_').checked=!!S.o.whole;S.
 F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'?v:Math.max(0,+v||0);if(f==='fx'&&!(S.o.fx>0)){S.o.fx=.8622;$('fx').value=.8622}draw()});
 // ---- Android app: Cardmarket opens in the app's other tab and its pages arrive here by themselves
 window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
-window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';undoS=JSON.stringify(S);const t=addOffers(q);draw(true);const l=worth();return JSON.stringify({text:t+(plan?` Best plan now ${gbp(plan.total)}.`:''),next:l[0]?[l[0].name,cardUrl(l[0].name)]:null,left:l.length})}
+window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';undoS=JSON.stringify(S);const b0=S.best,t=addOffers(q);draw(true);const l=worth();return JSON.stringify({text:t+(plan?` Best plan now ${gbp(plan.total)}.${risen(b0)}`:''),next:l[0]?[l[0].name,cardUrl(l[0].name)]:null,left:l.length})}
   if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart)+(q.cart?buyCheck(q.groups):'');fill();draw(true);return JSON.stringify({text:t})}
-  if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
+  if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const at0=Date.now(),b0=S.best,f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
   const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
   // sorted by name, a card's copies sit together, so only the last card on a cut-off list may have unseen copies
   const pg=q.page||[1,1],tail=plain(q.items.at(-1).card);s.edge=(s.edge||[]).filter(e=>!(q.search&&(norm(e)===norm(q.search)||q.items.some(i=>norm(i.card)===norm(e)))));
@@ -420,13 +436,14 @@ window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';und
   // check the filter did what it says
   if(fl&&!q.search&&!S.auto){const on=new Set(w.map(x=>norm(x.name))),off=q.items.filter(i=>!on.has(norm(i.card))).length;if(off>q.items.length/2){S.o.pf=false;fill();draw();return JSON.stringify({text:'Cardmarket dropped your wants list when filtering, so this is their whole shop. Tap No filters. Filtering is now off for other sellers.',seller:s.name,missing:[],bad:true})}}
   // pages read in order from the first; reaching the last means the whole list has been seen
-  if(!q.search)s.pgs=pg[0]===1?1:pg[0]===(s.pgs||0)+1?pg[0]:s.pgs||0;
+  if(!q.search){if(pg[0]===1)s.pass=at0;s.pgs=pg[0]===1?1:pg[0]===(s.pgs||0)+1?pg[0]:s.pgs||0}
   const cap=q.search?s.cap||0:(s.cap=(q.cap||0)*S.o.fx),dear=cap?miss.filter(x=>!(fair(x.name)<=cap+.05)).sort((x,y)=>refOf(y.name)-refOf(x.name)):[],wrong=fl?q.items.filter(i=>!fits(i)||!q.search&&cap&&i.price*(i.eur?S.o.fx:1)>cap*1.25).length:0,whole=(fl||!!q.wl&&!S.auto)&&s.pgs===pg[1]&&pg[0]===pg[1]&&!q.search&&!s.edge.length,short=whole&&cap&&pg[1]<=3&&dear.length;
   // look up what nobody has yet first, then whatever is furthest over its usual price
   const over=x=>{const p=S.sellers.flatMap(z=>z.items.filter(i=>norm(i.card)===norm(x.name)&&fits({...i,condition:i.cond,language:i.lang})).map(i=>i.price));return p.length?Math.min(...p)-(refOf(x.name)||Math.min(...p)):1e9},sc=new Map(miss.map(x=>[x,over(x)]));if(!cap)miss.sort((a,b)=>sc.get(b)-sc.get(a));
+  if(whole&&!fl&&s.pass){const l=s.items.length;s.items=s.items.filter(i=>!(i.t<s.pass)||!w.some(x=>norm(x.name)===norm(i.card)));if(s.items.length<l)draw(true)}
   const n=w.length-miss.length,k=S.stock?.[s.name]||0,all=k&&n>=k,more=!q.search&&pg[0]<pg[1];
   const t=short&&!all?`${n} cards under your price limit. To see the rest in one go, tap Remove price limit.`:whole&&!dear.length?`${n} card${n===1?'':'s'}${fl?' that fit your rules':''}, and that’s everything they have from your list${pg[1]>1?'':' on one page'}. No need to check cards one by one. That’s this seller done.`:all?more?`all ${k} cards they stock are found, but the next page may have a cheaper ${tail}.`:s.edge.length?`all ${k} cards they stock are found. Tap Check missing to look for a cheaper ${s.edge[0]}.`:`all ${k} cards they stock are found. That’s this seller done.`:cap&&(whole||q.search)?dear.length?`${n} cards found. Tap Check missing for ${dear.length} that usually cost${dear.length>1?'':'s'} over ${gbp(cap)}.`:`${n} cards found. That’s this seller done.`:fl?whole?`${n} cards that fit your rules. That’s this seller done.`:`${n} cards that fit your rules so far.`:k?`${n} of the ${k} cards they stock.`:S.auto?`${n} different cards so far. Open your wants list to count against it.`:`${n} of ${w.length} cards on your list.`;
-  return JSON.stringify({done:/this seller done/.test(t),text:`${s.name}: ${t}${pg[1]>1?` Page ${pg[0]} of ${pg[1]}.`:''}${wrong?' Cardmarket ignored some of your filters here, but the plan still follows your rules.':''}`,seller:s.name,missing:[...s.edge,...(all||short||q.wl&&more&&![15,100].includes(pg[1])?[]:cap?dear:whole?[]:miss).map(x=>plain(x.name))]})};
+  return JSON.stringify({done:/this seller done/.test(t),text:`${s.name}: ${t}${pg[1]>1?` Page ${pg[0]} of ${pg[1]}.`:''}${wrong?' Cardmarket ignored some of your filters here, but the plan still follows your rules.':''}${risen(b0)}`,seller:s.name,missing:[...s.edge,...(all||short||q.wl&&more&&![15,100].includes(pg[1])?[]:cap?dear:whole?[]:miss).map(x=>plain(x.name))]})};
 // ---- buying: a frozen copy of the plan, so adding cards can't reshuffle it halfway
 const snap=()=>{const a=active(),w=wants();return plan.parcels.map(p=>({n:a[p.i].name,items:p.lines.map(l=>({n:w[l.w].name,p:l.l.p,c:l.l.it.cond,l:l.l.it.lang,f:!!l.l.it.foil,q:l.q,a:0}))}))};
 const bare=n=>n.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').trim(),same=l=>JSON.stringify(l.map(x=>[x.n,x.items.map(i=>[i.n,i.p,i.c,i.l,i.f,i.q])])),todo=x=>x.items.filter(i=>i.a<i.q&&!i.gone),count=l=>{const i=l.flatMap(x=>x.items);return[i.reduce((t,x)=>t+Math.min(x.a,x.q),0),i.reduce((t,x)=>t+x.q,0)]};
@@ -491,7 +508,7 @@ function merge(d,fresh){const msg=[];const w=(Array.isArray(d?.wants)?d.wants:[]
    const items=(Array.isArray(s.items)?s.items:[]).filter(t=>t?.card&&+t.price>0).map(t=>I(String(t.card),Math.round(+t.price*(t.eur?S.o.fx:1)*100)/100,t.foil===true,Math.max(1,parseInt(t.qty)||1),CO.includes(t.condition)?t.condition:'NM',String(t.language||'').toLowerCase().slice(0,2)));
    const sh=(Array.isArray(s.shipping)?s.shipping:[]).filter(x=>+x?.price>0);const cc=/^[A-Z]{2}$/.test(s.country)?s.country:'';let e=S.sellers.find(x=>x.name.toLowerCase()===n.toLowerCase());if(!e){e=mk(n,cc);S.sellers.push(e)}else if(cc&&!e.country)e.country=cc;
    if(sh.length){if(table(e.country)===GUESS){e.fix=Math.min(...sh.map(x=>+x.price));msg.push(`${e.name}: postage fixed at ${gbp(e.fix)}`)}else msg.push(`${e.name}: postage already comes from Cardmarket’s rates for ${NAMES[e.country]||e.country}`)}
-   if(items.length){if(!fresh.has(e.name)&&Date.now()-e.at>36e5)e.items=[];fresh.add(e.name);const key=t=>[norm(t.card),t.price,t.qty,t.cond,t.lang,t.foil].join('|'),seen=new Set(e.items.map(key)),add=items.filter(t=>!seen.has(key(t)));e.items.push(...add.map(t=>({...t,t:Date.now()})));e.wiz=e.card=false;e.at=Date.now();msg.push(`${e.name}: ${add.length} listings added`)}else if(!sh.length)msg.push(`${e.name}: needs its own page added for prices`)}
+   if(items.length){if(!fresh.has(e.name)&&Date.now()-e.at>36e5)e.items=[];fresh.add(e.name);const key=t=>[norm(t.card),t.price,t.qty,t.cond,t.lang,t.foil].join('|'),seen=new Set(e.items.map(key)),add=items.filter(t=>!seen.has(key(t)));for(const x of e.items)if(items.some(t=>key(t)===key(x)))x.t=Date.now();e.items.push(...add.map(t=>({...t,t:Date.now()})));e.wiz=e.card=false;e.at=Date.now();msg.push(`${e.name}: ${add.length} listings added`)}else if(!sh.length)msg.push(`${e.name}: needs its own page added for prices`)}
   if(!S.wants.trim())S.auto=true;if(S.auto){const h=new Set(wants().map(x=>norm(x.name)));S.wants=[S.wants.trim(),...[...new Map(S.sellers.flatMap(s=>s.items).filter(i=>!h.has(norm(i.card))).map(i=>[norm(i.card),'1 '+i.card])).values()]].filter(Boolean).join('\n')}
   return msg.length?msg:['No Cardmarket listings found in that one.']}
 async function read(jobs){const st=$('st'),log=[];st.textContent='Getting ready…';const sample=await window.claude?.use?.('sample');if(!sample){st.textContent='Reading isn’t available in this view. Open the page signed in to Claude, or add sellers by hand.';return}
@@ -604,8 +621,8 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
   return(d,B)=>{if(B)return mark(d,B);const w=d.location?.pathname||'';if(/wizard|shoppingcart/i.test(w))return{groups:many(d),cart:/shoppingcart/i.test(w)};if(/\/(cards|products\/singles\/[^/]+)\/[^/]+\/?$/i.test(w))return offers(d);if(/\/wants\/[^/]+/i.test(w))return{...list(d),wl:(w.match(/\/wants\/(\d+)/i)||[])[1]||''};const q=one(d);if(d.location?.href.startsWith('http'))tools(d,q);else if(d.querySelector('.detailed-result-card,section.shipment-block')||new Set(many(d).map(g=>g.name)).size>1&&!(q.name&&q.page)){q.groups=many(d);q.cart=!!d.querySelector('section.shipment-block')}if(!q.groups&&!q.items.length&&!d.location){const l=list(d);if(l.wants.length>1)Object.assign(q,l)}return q}
 }
 const readDoc=makeReader(NAMES),parsePage=h=>readDoc(new DOMParser().parseFromString(h,'text/html'));
-// a page shows only some of a seller's copies, so earlier finds stay (the plan uses the cheapest) until they are 12 hours old
-function refresh(e,items,all){if(!e)return;const k=new Set(items.map(i=>norm(i.card))),old=Date.now()-432e5;e.items=e.items.filter(i=>!k.has(norm(i.card))||!all&&i.t>old)}
+// a page shows only some of a seller's copies, so earlier finds stay for two days, or until the same card is read again
+function refresh(e,items,all){if(!e)return;const k=new Set(items.map(i=>norm(i.card))),now=Date.now();e.items=e.items.filter(i=>k.has(norm(i.card))?!all&&i.t>now-18e5:i.t?i.t>now-1728e5:true)}
 function collected(x){let d;try{d=JSON.parse(x.slice(x.indexOf(':')+1))}catch{$('st').textContent='That copy was cut short. Copy it from Cardmarket again.';return true}
   undoS=JSON.stringify(S);last='';const m=[],fr=new Set();for(const q of Array.isArray(d)?d:[]){const items=(q.i||[]).map(a=>({card:q.c[a[0]],price:a[1],qty:a[2],condition:a[3],language:a[4],foil:!!a[5],eur:!!a[6]}));if(!q.n||!items.length)continue;
    const e=S.sellers.find(x=>x.name.toLowerCase()===String(q.n).toLowerCase());refresh(e,items,true);fr.add(e?.name);m.push(...merge({sellers:[{name:q.n,country:q.k,items}]},fr))}
