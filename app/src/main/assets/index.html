@@ -89,7 +89,7 @@ summary{padding-block:4px!important;padding-right:4px!important}#col{margin-top:
  <div><div class="bars" id="bars"></div><div class="key" id="key" style="margin-top:10px"><span><i class="c1"></i>Cards</span><span><i class="c2"></i>Postage</span><span><i class="c3"></i>VAT and fee</span></div></div>
 </div></div>
 <section class="band"><div class="in"><div id="rc"></div><div id="steps"></div>
- <div id="buy"><div class="hd"><h2 id="ph">What to buy</h2><button id="allp" class="lk">Open all</button></div><p class="note" id="pn"></p><p class="note" id="mx" hidden></p><div id="by"></div><div class="parcels" id="plan"></div><div class="row" style="margin-top:16px"><button id="copy">Copy shopping list</button><button id="auto" hidden>Back to best value</button></div></div></div></section>
+ <div id="buy"><div class="hd"><h2 id="ph">What to buy</h2><button id="allp" class="lk">Open all</button></div><p class="note" id="pn"></p><p class="note" id="mx" hidden></p><div id="by"></div><div id="sw"></div><div class="parcels" id="plan"></div><div id="sf"></div><div class="row" style="margin-top:16px"><button id="copy">Copy shopping list</button><button id="auto" hidden>Back to best value</button></div></div></div></section>
 </div>
 <div data-tab="compare" hidden>
 <section class="band" id="wz"><div class="in"><h2>Against the shopping wizard</h2><p class="note" id="zn"></p><div id="rc2"></div><div id="zl" style="margin-top:12px"></div></div></section>
@@ -331,7 +331,7 @@ function draw(all){calc();save();const a=active(),w=wants(),nk=w.length;
   const have=new Set(w.map(c=>norm(c.name)));extra=[...new Map(a.flatMap(s=>s.items).filter(i=>!have.has(norm(i.card))).map(i=>[norm(i.card),i.card])).values()];
   $('wn').innerHTML=`${nk} different card${nk===1?'':'s'}, ${R.need} in total.`+(extra.length?` ${extra.length} card${extra.length>1?'s':''} from sellers not on this list: ${esc(extra.slice(0,6).join('; '))}${extra.length>6?' and more':''}. <button id="ax" style="margin-top:8px">Add to list</button>`:'');
   if($('ax'))$('ax').onclick=()=>{hold('Cards added');S.wants=S.wants.trim()+'\n'+extra.map(e=>'1 '+e).join('\n');fill();draw()};
-  APP?.filter?.(filterQ());APP?.limits?.(limits());getRefs();capNote();steps();buyBox();lab();wizard();cardList();postage();if(all)sellers()}
+  APP?.filter?.(filterQ());APP?.limits?.(limits());getRefs();capNote();steps();buyBox();swapBox();lab();wizard();cardList();postage();if(all)sellers()}
 // a wizard result priced with the same postage, fee and VAT rules as the plan
 function price(z){const w=wants(),left=new Map(w.map(x=>[norm(x.name),x.qty])),by={};for(const l of z.lines){const k=norm(l.card),q=Math.min(l.qty,left.get(k)||0);if(!q)continue;left.set(k,left.get(k)-q);const b=by[l.s]??={g:0,c:0};b.g+=q*l.price;b.c+=q}
   let goods=0,post=0,fees=0,vat=0,real=true;for(const n in by){const s=S.sellers.find(x=>x.name===n)||mk(n,''),{g,c}=by[n],h=z.ship?.[n],m=h&&h.c===c&&Math.abs(h.g-g)<.01?h:null,q=m||quote({fix:s.fix,rates:sellerRates(s)},g,c,S.o),p=m?m.p:q[0],f=m?m.fee||0:q[1]&&g>S.o.trk?Math.ceil(g*(q[4]??S.o.fee)-1e-6)/100:0;if(!m)real=false;goods+=g;post+=p;fees+=f;vat+=m?.vat!=null?m.vat:s.pro&&s.country!=='GB'?Math.round((g+p+f)*S.o.vat)/100:0}
@@ -436,7 +436,8 @@ F.forEach(f=>$(f).onchange=()=>{const v=$(f).value;S.o[f]=f==='lang'||f==='foil'
 // ---- Android app: Cardmarket opens in the app's other tab and its pages arrive here by themselves
 window.plannerReader=()=>`(${makeReader})(${JSON.stringify(NAMES)})(document)`;
 window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';undoS=JSON.stringify(S);const b0=S.best,t=addOffers(q);draw(true);const l=worth();return JSON.stringify({text:t+(plan?` Best plan now ${gbp(plan.total)}.${risen(b0)}`:''),next:l[0]?[l[0].name,cardUrl(l[0].name)]:null,left:l.length})}
-  if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart)+(q.cart?buyCheck(q.groups):'');fill();draw(true);return JSON.stringify({text:t})}
+  if(q?.groups?.length){undoS=JSON.stringify(S);const t=addWizard(q.groups,q.cart)+(q.cart?buyCheck(q.groups):'');fill();draw(true);if(!q.cart)return JSON.stringify({text:t});const g=better(),b=g[0];return JSON.stringify({text:t+(b?` ${b.w.length>1?`${b.w.length} cards`:bare(b.w[0].i.n)} from ${b.n} cost${b.w.length>1?'':'s'} ${gbp(b.cur)} with postage. ${b.drop?`You’re already getting it from ${b.drop}, so leaving it out saves that.`:`Swapping could save ${gbp(b.save)}.`}`:''),swaps:g.length?`Cheaper options (${g.length})`:'Check a card'})}
+  if(q?.name&&q.search){const e=S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase());if(e){(e.looked??={})[norm(q.search)]=Date.now();if(!q.items?.length){save();swapBox()}}}
   if(!q?.name||!q.items?.length)return'';undoS=JSON.stringify(S);last='';if(q.wl)S.wl=q.wl;const at0=Date.now(),b0=S.best,f=()=>S.sellers.find(x=>x.name.toLowerCase()===String(q.name).toLowerCase()),e=f();refresh(e,q.items);merge({sellers:[q]},new Set([e?.name]));fill();draw(true);
   const s=f(),fl=q.filtered,have=new Set(s.items.filter(i=>!fl||fits({...i,condition:i.cond,language:i.lang})).map(i=>norm(i.card))),w=wants(),miss=w.filter(x=>!have.has(norm(x.name))),plain=n=>n.split(/\/\/| \/ /)[0].replace(/\(V\.?\s*\d+\)/i,'').trim();
   // sorted by name, a card's copies sit together, so only the last card on a cut-off list may have unseen copies
@@ -449,6 +450,7 @@ window.plannerCollect=q=>{if(q?.card&&q.offers){if(!q.offers.length)return'';und
   const cap=q.search?s.cap||0:(s.cap=(q.cap||0)*S.o.fx),dear=cap?miss.filter(x=>!(fair(x.name)<=cap+.05)).sort((x,y)=>refOf(y.name)-refOf(x.name)):[],wrong=fl?q.items.filter(i=>!fits(i)||!q.search&&cap&&i.price*(i.eur?S.o.fx:1)>cap*1.25).length:0,whole=(fl||!!q.wl&&!S.auto)&&s.pgs===pg[1]&&pg[0]===pg[1]&&!q.search&&!s.edge.length,short=whole&&cap&&pg[1]<=3&&dear.length;
   // look up what nobody has yet first, then whatever is furthest over its usual price
   const over=x=>{const p=S.sellers.flatMap(z=>z.items.filter(i=>norm(i.card)===norm(x.name)&&fits({...i,condition:i.cond,language:i.lang})).map(i=>i.price));return p.length?Math.min(...p)-(refOf(x.name)||Math.min(...p)):1e9},sc=new Map(miss.map(x=>[x,over(x)]));if(!cap)miss.sort((a,b)=>sc.get(b)-sc.get(a));
+  if(q.search)(s.looked??={})[norm(q.search)]=Date.now();if(whole&&!cap)s.full=Date.now();
   if(whole&&!fl&&s.pass){const l=s.items.length;s.items=s.items.filter(i=>!(i.t<s.pass)||!w.some(x=>norm(x.name)===norm(i.card)));if(s.items.length<l)draw(true)}
   const n=w.length-miss.length,k=S.stock?.[s.name]||0,all=k&&n>=k,more=!q.search&&pg[0]<pg[1];
   const t=short&&!all?`${n} cards under your price limit. To see the rest in one go, tap Remove price limit.`:whole&&!dear.length?`${n} card${n===1?'':'s'}${fl?' that fit your rules':''}, and that’s everything they have from your list${pg[1]>1?'':' on one page'}. No need to check cards one by one. That’s this seller done.`:all?more?`all ${k} cards they stock are found, but the next page may have a cheaper ${tail}.`:s.edge.length?`all ${k} cards they stock are found. Tap Check missing to look for a cheaper ${s.edge[0]}.`:`all ${k} cards they stock are found. That’s this seller done.`:cap&&(whole||q.search)?dear.length?`${n} cards found. Tap Check missing for ${dear.length} that usually cost${dear.length>1?'':'s'} over ${gbp(cap)}.`:`${n} cards found. That’s this seller done.`:fl?whole?`${n} cards that fit your rules. That’s this seller done.`:`${n} cards that fit your rules so far.`:k?`${n} of the ${k} cards they stock.`:S.auto?`${n} different cards so far. Open your wants list to count against it.`:`${n} of ${w.length} cards on your list.`;
@@ -460,7 +462,7 @@ function buyStart(n){const c=snap(),b=S.buy;if(!b||!count(b.sellers)[0]&&same(b.
   const t=S.buy.sellers.find(x=>x.n===n)||S.buy.sellers.find(x=>todo(x).length)||S.buy.sellers[0];save();flush();buyBox();APP.buy(t.n)}
 function buyBox(){const b=S.buy,e=$('by');if(!APP?.buy||!plan||active().some(s=>s.demo)){e.innerHTML='';return}
   if(!b){e.innerHTML='<div class="row" style="margin:14px 0"><button class="main" data-bs>Start buying</button></div>';return}
-  const[d,q]=count(b.sellers),g=b.sellers.flatMap(x=>x.items.filter(i=>i.gone&&i.a<i.q).map(i=>i.n)),ch=same(b.sellers)!==same(snap());
+  const[d,q]=count(b.sellers),g=b.sellers.flatMap(x=>x.items.filter(i=>i.gone&&i.a<i.q).map(i=>i.n)),ch=(b.base||same(b.sellers))!==same(snap());
   e.innerHTML=`<div class="rc" style="margin:14px 0"><p><b>Buying: ${d} of ${q} cards added</b><br>${gbp(b.total)} from ${b.sellers.length} seller${b.sellers.length>1?'s':''}.${g.length?` No longer there at the plan’s price: ${esc(g.join('; '))}.`:''}${ch?' Your plan has changed since you started. Start over to use the new one.':''}</p><div class="row"><button class="main" data-bs>${d<q?'Continue buying':'Open a seller again'}</button><button data-bx>Start over</button></div></div>`}
 document.addEventListener('click',e=>{const l=e.target.closest('[data-buy]');if(l&&APP?.buy){e.preventDefault();buyStart(l.dataset.buy);return}if(e.target.closest('[data-bs]'))buyStart('');if(e.target.closest('[data-bx]')){hold('Buying progress cleared. Your Cardmarket basket hasn’t changed.',20000);S.buy=null;draw()}});
 const shopUrl=x=>`https://www.cardmarket.com/en/Magic/Users/${encodeURIComponent(x.n)}/Offers/Singles?`,findUrl=(x,i)=>shopUrl(x)+'sortBy=price_asc&name='+encodeURIComponent(bare(i.n));
@@ -477,12 +479,63 @@ window.plannerBought=(n,g)=>{const b=S.buy,at=b?.sellers.findIndex(x=>x.n===n);i
   let t=g.login?'Sign in to Cardmarket first, then come back to this seller.':`${x.n}: ${d} of ${q} added.`;
   if(!g.login){if(dear.length)t+=` Dearer than planned: ${dear.map(i=>bare(i.n)).join(', ')}.`;if(gone.length)t+=` No longer there at the plan’s price: ${gone.map(i=>bare(i.n)).join(', ')}.`;if(off.length)t+=` ${off.length} more to find${pageOn?' on the next page':''}.`;else if(!l.length)t+=o?' Next seller when you’re ready.':' That’s every seller. Open your basket to check it.';if(g.extra)t+=` You also added ${g.extra} not in your plan.`}
   return JSON.stringify({text:t,done:!l.length,page:pageOn?g.next:'',find:off.length&&!pageOn?['Find '+bare(off[0].n),findUrl(x,off[0])]:null,next:o?o.n:'',left:b.sellers.filter(y=>y!==x&&todo(y).length).length,basket:!o})};
+// ---- swaps: could a card come from somewhere cheaper, counting what it does to both parcels?
+const cartOf=()=>{const z=[...S.wiz].reverse().find(z=>z.cart);return z&&Date.now()-z.at<1728e5?z:null},outKey=(n,i)=>n.toLowerCase()+'|'+norm(i);
+// what is in the basket but not in what is being bought
+function extras(){const z=cartOf(),b=S.buy;if(!z||!b)return[];const left=new Map();for(const x of b.sellers)for(const i of x.items){const k=outKey(x.n,i.n);left.set(k,(left.get(k)||0)+i.q)}const o=[];for(const l of z.lines){const k=outKey(l.s,l.card),h=left.get(k)||0,q=l.qty-Math.min(h,l.qty);left.set(k,h-Math.min(h,l.qty));if(q)o.push({s:l.s,n:l.card,q,p:l.price,c:l.condition,l:l.language,f:l.foil})}return o}
+// everything being bought: the frozen plan plus extras in the basket, or the basket, or the plan
+function buying(){const z=cartOf(),b=S.buy,m=new Map(),put=(n,i)=>{if(!m.has(n))m.set(n,[]);m.get(n).push(i)};
+  if(b){for(const x of b.sellers)for(const i of x.items)if(!i.gone||i.a)put(x.n,i);for(const x of extras())if(!b.out?.includes(outKey(x.s,x.n)))put(x.s,x)}
+  else if(z)for(const l of z.lines)put(l.s,{n:l.card,p:l.price,c:l.condition,l:l.language,f:l.foil,q:l.qty});
+  else if(plan)for(const x of snap())for(const i of x.items)put(x.n,i);return m}
+let rc=new Map();
+function parcelCost(n,l){if(!l.length)return 0;const s=S.sellers.find(x=>x.name===n);if(!s)return 1/0;if(!rc.has(n))rc.set(n,sellerRates(s));const g=l.reduce((t,i)=>t+i.p*i.q,0),c=l.reduce((t,i)=>t+i.q,0),m=quote({fix:s.fix,rates:rc.get(n)},g,c,S.o),f=m[1]&&g>S.o.trk?Math.ceil(g*(m[4]??S.o.fee)-1e-6)/100:0;return(g+m[0]+f)*(s.pro&&s.country!=='GB'?1+S.o.vat/100:1)}
+// every logged copy of one card, by what it really adds; at is where the other cards are coming from
+function options(at,n,i){const k=norm(i.n),o=[];for(const s of S.sellers){if(s.off||s.demo)continue;const own=at.get(s.name)||[],base=parcelCost(s.name,own),c=[];
+    for(const t of s.items){if(norm(t.card)!==k||t.qty<i.q||!fits({...t,condition:t.cond,language:t.lang})||tooDear(t.card,t.price))continue;if(own.some(x=>norm(x.n)===k&&x.p===t.price&&x.c===t.cond&&x.q+i.q>t.qty))continue;
+      if(s.name===n&&t.price===i.p&&t.cond===i.c&&!!t.foil===!!i.f)continue;const y={n:i.n,p:t.price,c:t.cond,l:t.lang,f:!!t.foil,q:i.q},add=parcelCost(s.name,[...own,y])-base;if(!c.some(z=>z.i.p===y.p&&z.i.c===y.c&&z.i.l===y.l&&z.i.f===y.f))c.push({s:s.name,i:y,add,in:own.length>0||s.name===n})}o.push(...c.sort((x,y)=>x.add-y.add).slice(0,3))}
+  return o.sort((x,y)=>x.add-y.add)}
+const without=(at,n,l)=>{const m=new Map(at);m.set(n,at.get(n).filter(x=>!l.includes(x)));return m};
+// moves worth making: single cards, and small parcels that can be emptied altogether
+function better(){rc=new Map();const at=buying(),out=[],spare=new Set();if(!S.buy&&!cartOf())return out;
+  // more copies than wanted: the dearest one can simply go
+  for(const w of wants()){const k=norm(w.name),c=[...at].flatMap(([n,l])=>l.filter(i=>norm(i.n)===k).map(i=>({n,i}))),over=c.reduce((t,x)=>t+x.i.q,0)-w.qty;if(over<=0)continue;spare.add(k);
+    const b=c.filter(x=>x.i.q<=over).map(x=>({...x,cur:parcelCost(x.n,at.get(x.n))-parcelCost(x.n,without(at,x.n,[x.i]).get(x.n))})).sort((x,y)=>y.cur-x.cur)[0];if(b)out.push({n:b.n,w:[{i:b.i}],cur:b.cur,save:b.cur,drop:c.filter(x=>x.i!==b.i).map(x=>x.n)[0]})}
+  for(const[n,l]of at){const all=parcelCost(n,l);
+    if(l.length<=6&&!l.some(i=>spare.has(norm(i.n)))){let m=new Map(at);m.set(n,[]);let add=0;const mv=[];for(const i of[...l].sort((x,y)=>y.p*y.q-x.p*x.q)){const o=options(m,n,i).find(o=>o.s!==n);if(!o){add=1/0;break}add+=o.add;mv.push({i,o});m=new Map(m);m.set(o.s,[...(m.get(o.s)||[]),o.i])}if(all-add>.05)out.push({n,w:mv,cur:all,save:all-add,whole:true})}
+    if(l.length>1)for(const i of l){if(spare.has(norm(i.n)))continue;const m=without(at,n,[i]),cur=all-parcelCost(n,m.get(n)),o=options(m,n,i)[0];if(o&&cur-o.add>.05)out.push({n,w:[{i,o}],cur,save:cur-o.add})}}
+  const done=new Set();return out.sort((x,y)=>y.save-x.save).filter(x=>{const k=x.w.map(w=>outKey(x.n,w.i.n));if(k.some(q=>done.has(q)))return false;k.forEach(q=>done.add(q));return true}).slice(0,6)}
+let sugg=[],pickC='',optL=[];
+const about=i=>[i.c,i.l?.toUpperCase(),i.f?'foil':''].filter(Boolean).join(', ');
+function swapBox(){const e=$('sw'),at=buying();if(!at.size||active().some(s=>s.demo)){e.innerHTML=$('sf').innerHTML='';return}
+  sugg=better();const real=S.buy||cartOf(),opened=!!pickC,ex=S.buy?extras().filter(x=>S.buy.out?.includes(outKey(x.s,x.n))):[],lines=[...at].flatMap(([n,l])=>l.map(i=>({n,i,k:outKey(n,i.n)}))).sort((x,y)=>x.i.n.localeCompare(y.i.n));if(!lines.some(x=>x.k===pickC))pickC='';
+  const can=APP?.buy;
+  e.innerHTML=(ex.length?`<div class="rc" style="margin:14px 0"><p><b>Take out of your basket:</b> ${ex.map(x=>`${esc(bare(x.n))} from ${esc(x.s)}`).join('; ')}. You don’t need ${ex.length>1?'these copies':'this copy'} any more.</p></div>`:'')
+   +(sugg.length?`<h3 style="margin-top:18px">Cheaper ways to buy</h3>${sugg.map((x,j)=>`<div class="grp"><div><b>${x.w.length>1?`${x.w.length} cards`:esc(bare(x.w[0].i.n))} from ${esc(x.n)}</b><small>${x.drop?`You’re already getting this from ${esc(x.drop)}, so you don’t need both. This one costs ${gbp(x.cur)} with postage.`:(x.whole?`${gbp(x.cur)} with postage${x.w.length>1?'':' for one card'}.`:`Adds ${gbp(x.cur)} to that parcel.`)+' '+x.w.map(({i,o})=>`${x.w.length>1?esc(bare(i.n))+': ':'Instead: '}${esc(o.s)}, ${gbp(o.i.p)} (${esc(about(o.i))})${o.in?', already in your order':', a new parcel'}`).join('; ')+'.'}</small><div class="row" style="margin-top:8px">${can?`<button data-sw="${j}">${x.drop?'Leave it out':'Swap'}</button>`:''}${x.w.length===1?`<button data-so="${esc(outKey(x.n,x.w[0].i.n))}">Other options</button>`:''}</div></div><b>Saves ${gbp(x.save)}</b></div>`).join('')}`:real?'<p class="note" style="margin-top:14px">No cheaper swaps among the sellers you’ve looked at.</p>':'');
+  $('sf').innerHTML=`<label for="swc" style="display:block;margin-top:20px">Find another copy of a card<select id="swc"><option value="">Choose a card${lines.map(x=>`<option value="${esc(x.k)}"${x.k===pickC?' selected':''}>${esc(bare(x.i.n))} (${esc(x.n)}, ${gbp(x.i.p)})`).join('')}</select></label><div id="swo"></div>`;if(opened)swapOpts()}
+function swapOpts(){const e=$('swo');if(!e)return;const at=buying();let n,i;for(const[a,l]of at)for(const x of l)if(outKey(a,x.n)===pickC){n=a;i=x}if(!i){e.innerHTML='';return}rc=new Map();
+  const m=without(at,n,[i]),cur=parcelCost(n,at.get(n))-parcelCost(n,m.get(n)),all=options(m,n,i),can=APP?.buy,k=norm(i.n),fresh=t=>t>Date.now()-1728e5;optL=all.slice(0,8).map(o=>({n,w:[{i,o}]}));
+  // sellers already in the order whose stock of this card hasn't been looked at
+  const gap=[...m].filter(([a,l])=>a!==n&&l.length&&!all.some(o=>o.s===a)).map(([a])=>S.sellers.find(s=>s.name===a)).filter(s=>s&&!fresh(s.full)&&!fresh(s.looked?.[k]));
+  e.innerHTML=`<p class="note" style="margin-top:10px">Now ${gbp(i.p*i.q)} from ${esc(n)} (${esc(about(i))}). Leaving it out would save <b>${gbp(cur)}</b>.</p>${all.length?optL.map((x,j)=>{const o=x.w[0].o,d=cur-o.add;return`<div class="grp"><div><b>${esc(o.s)}</b><small>${gbp(o.i.p)}, ${esc(about(o.i))}. ${o.in?'Already in your order':'A new parcel'}, so it adds ${gbp(o.add)}.</small>${can?`<div class="row" style="margin-top:8px"><button data-sx="${j}">Swap</button></div>`:''}</div><b>${Math.abs(d)<.005?'Same':d>0?'Saves '+gbp(d):gbp(-d)+' more'}</b></div>`}).join(''):'<p class="note">No other copy that fits your rules has been seen yet.</p>'}`
+   +(gap.length?`<p class="note" style="margin-top:12px">You’re already buying from these sellers but haven’t checked if they have it. Tap one to look:</p><div class="row" style="margin-top:8px">${gap.map(s=>`<a class="btn" style="text-decoration:none;border:1px solid var(--line);border-radius:8px" href="${esc(findUrl({n:s.name},i))}">${esc(s.name)}</a>`).join('')}</div>`:'')
+   +`<p style="margin-top:12px"><a href="${esc(cardUrl(i.n))}">See every seller of ${esc(bare(i.n))}</a></p>`}
+// take the swap into what is being bought, then open the new seller so the card can be added
+function swap(x){hold(x.drop?'Now take that copy out of your Cardmarket basket.':'Swapped. Add the new copy, then take the old one out of your basket.',12000);
+  if(!S.buy){const at=buying();S.buy={at:Date.now(),total:0,sellers:[...at].map(([n,l])=>({n,items:l.map(i=>({...i,a:cartOf()?i.q:0}))}))}}
+  const b=S.buy;b.base=same(snap());b.out??=[];
+  for(const{i,o}of x.w){const k=norm(i.n),f=b.sellers.find(z=>z.n===x.n),j=f?f.items.findIndex(y=>norm(y.n)===k&&y.p===i.p):-1;if(j>=0){f.items.splice(j,1);f.t=Date.now()}b.out.push(outKey(x.n,i.n));if(!o)continue;
+    let t=b.sellers.find(z=>z.n===o.s);if(!t){t={n:o.s,items:[]};b.sellers.push(t)}t.items.push({...o.i,a:0});t.t=Date.now();b.out=b.out.filter(q=>q!==outKey(o.s,o.i.n))}
+  b.sellers=b.sellers.filter(z=>z.items.length);rc=new Map();b.total=[...buying()].reduce((t,[n,l])=>t+parcelCost(n,l),0);pickC='';draw();flush();if(!x.drop)APP.buy(x.w[0].o.s)}
+document.addEventListener('click',e=>{const g=a=>e.target.closest(`[${a}]`);let b;if(b=g('data-sw'))swap(sugg[+b.dataset.sw]);else if(b=g('data-sx'))swap(optL[+b.dataset.sx]);else if(b=g('data-so')){pickC=b.dataset.so;$('swc').value=pickC;swapOpts();$('swc').scrollIntoView({block:'center'})}});
+document.addEventListener('change',e=>{if(e.target.id==='swc'){pickC=e.target.value;swapOpts()}});
+window.plannerSwaps=()=>{open_('plan');(sugg.length?$('sw'):$('sf')).scrollIntoView({block:'center'});return'ok'};
 // the basket is what Cardmarket really holds, so it settles what has been added
-function buyCheck(gs){const b=S.buy;if(!b)return'';const miss=[];let used=0;
+function buyCheck(gs){const b=S.buy;if(!b)return'';const miss=[];
   for(const x of b.sellers){const g=gs.find(g=>g.name.toLowerCase()===x.n.toLowerCase()),have=new Map();for(const i of g?.items||[])have.set(norm(i.card),(have.get(norm(i.card))||0)+(i.qty||1));
-    for(const i of x.items){const k=norm(i.n),a=Math.min(i.q,have.get(k)||0);have.set(k,(have.get(k)||0)-a);i.a=a;used+=a;if(a<i.q)miss.push(`${bare(i.n)} (${x.n})`)}x.t=Date.now()}
-  const more=gs.reduce((t,g)=>t+g.items.reduce((u,i)=>u+(i.qty||1),0),0)-used;
-  return(miss.length?` Still missing ${miss.length}: ${miss.slice(0,4).join(', ')}${miss.length>4?' and more':''}.`:' Everything in your plan is in it.')+(more>0?` ${more} card${more>1?'s':''} in it ${more>1?'aren’t':'isn’t'} in your plan.`:'')}
+    for(const i of x.items){const k=norm(i.n),a=Math.min(i.q,have.get(k)||0);have.set(k,(have.get(k)||0)-a);i.a=a;if(a<i.q)miss.push(`${bare(i.n)} (${x.n})`)}x.t=Date.now()}
+  const ex=extras(),more=ex.reduce((t,x)=>t+x.q,0),off=gs.filter(g=>g.says&&g.says!==g.items.reduce((u,i)=>u+(i.qty||1),0));
+  return(miss.length?` Still missing ${miss.length}: ${miss.slice(0,4).join(', ')}${miss.length>4?' and more':''}.`:' Everything in your plan is in it.')+(more>0?` Not in your plan: ${ex.slice(0,3).map(x=>`${bare(x.n)} (${x.s})`).join(', ')}${ex.length>3?` and ${ex.length-3} more`:''}.`:'')+(off.length?` I may have misread ${off.map(g=>g.name).join(', ')}, so check that parcel.`:'')}
 window.plannerRestore=t=>{const d=stored(t);if(!d){$('st').textContent='That file isn’t a Basket Planner backup.';return}undoS=JSON.stringify(S);S=d;S.tbl??={};S.wiz??=[];force=null;fill();draw(true);flush();$('st').textContent=`Backup restored: ${S.sellers.length} sellers and ${wants().length} cards.`;toast('Backup restored',20000)};
 if(APP){$('bk').onclick=()=>APP.backup(JSON.stringify(S));$('rs').onclick=()=>APP.restore();document.querySelectorAll('.web').forEach(e=>e.hidden=true);document.querySelectorAll('.inapp').forEach(e=>e.hidden=false);$('go').textContent='Open Cardmarket'}
 // the rules above in Cardmarket's own filter names: 1 is English, conditions run from 1 (mint) to 7 (poor)
@@ -560,7 +613,7 @@ const one=d=>{const Q='a[href*="/Products/Singles/"]',links=[...d.querySelectorA
         items.push({card:t.dataset.name,price:money(pr[0]),eur:pr[0].includes('€'),qty:+t.dataset.amount||1,condition:t.querySelector('.article-condition')?.textContent.trim()||'NM',language:lb.map(x=>LG[x]).find(Boolean)||'',foil:lb.some(x=>/^foil/i.test(x))})}
       const b=c.querySelector('.summary'),m=e=>{const x=(e?.textContent||'').match(PR);return x?{v:money(x[0]),e:x[0].includes('€')}:null},sp=m(b?.querySelector('.shipping-price')),vat=m([...(b?.children||[])].find(x=>/^\s*VAT/i.test(x.textContent)));
       const lb=labels(c.querySelector('.seller-info')||c),sh=c.querySelector('.shipping-method');
-      if(items.length)out.push({name:n,country:lb.map(l=>CC[l.toLowerCase().replace(/^.*:\s*/,'')]).find(Boolean)||'',pro:lb.some(l=>/professional|powerseller/i.test(l)),items,
+      if(items.length)out.push({name:n,says:+b?.dataset.articleCount||0,country:lb.map(l=>CC[l.toLowerCase().replace(/^.*:\s*/,'')]).find(Boolean)||'',pro:lb.some(l=>/professional|powerseller/i.test(l)),items,
         ship:sp?{p:sp.v,eur:sp.e,fee:m(b.querySelector('.service-cost'))?.v||0,vat:vat?vat.v:0,w:+(sh?.textContent.match(/max\.\s*Weight:\s*(\d+)/i)||[])[1]||0,t:!/no tracking/i.test(sh?.textContent||'')&&/tracked/i.test(sh?.textContent||'')}:null})}
     if(out.length&&!out.some(x=>x.pro))out.forEach(x=>x.pro=true);return out},
   many=d=>{const z=wiz(d);if(z.length)return z;const k=cart(d);if(k.length)return k;const Q='a[href*="/Products/Singles/"]',U='a[href*="/Users/"]',un=a=>decodeURIComponent((a.getAttribute('href').match(/\/Users\/([^/?#]+)/)||[])[1]||''),us=[...d.querySelectorAll(U)].filter(un),out=new Map(),done=new Set(),nP=e=>(words(e).match(PR)||[]).length;

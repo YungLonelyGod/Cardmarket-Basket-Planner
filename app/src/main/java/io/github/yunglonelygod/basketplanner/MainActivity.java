@@ -121,6 +121,7 @@ public class MainActivity extends Activity {
         String nextSeller = "";
         String nextSellerLabel = "";
         boolean toBasket;
+        String swapLabel = "";
         String listPage = ""; // the last page seen of this seller's list, to come back to after looking a card up
         int listNo = 1;
         String listBack = "";
@@ -134,7 +135,7 @@ public class MainActivity extends Activity {
 
         void clearTools() {
             ask = help = done = filtered = toBasket = midList = false;
-            findUrl = nextSeller = listBack = "";
+            findUrl = nextSeller = listBack = swapLabel = "";
             nextUrl = flipUrl = rulesUrl = cardUrl = ukUrl = anyUrl = limitUrl = "";
         }
     }
@@ -170,6 +171,7 @@ public class MainActivity extends Activity {
     private Button nextSeller;
     private Button basket;
     private Button listBack;
+    private Button swaps;
     private Button[] tools;
     private Tab toolsFor;
     private long toolsAt;
@@ -502,6 +504,7 @@ public class MainActivity extends Activity {
         limit.setText(cur.limitLabel);
         find.setText(cur.findLabel);
         listBack.setText(cur.listBackLabel);
+        swaps.setText(cur.swapLabel);
         nextSeller.setText(cur.nextSellerLabel);
         uk.setText(cur.ukLabel);
         help.setText("Copy details");
@@ -520,6 +523,7 @@ public class MainActivity extends Activity {
         visible(limit, !cur.limitUrl.isEmpty());
         visible(find, !cur.findUrl.isEmpty());
         visible(listBack, !cur.listBack.isEmpty());
+        visible(swaps, !cur.swapLabel.isEmpty());
         visible(nextSeller, !cur.nextSeller.isEmpty());
         nextSeller.setTextColor(cur.done ? getColor(R.color.hot) : Color.WHITE);
         visible(basket, cur.toBasket);
@@ -615,10 +619,16 @@ public class MainActivity extends Activity {
         useList.setOnClickListener(v -> sendWants(cur, "use"));
         addList = tab("Add to my list");
         addList.setOnClickListener(v -> sendWants(cur, "add"));
+        swaps = tab("Cheaper options");
+        swaps.setTextColor(getColor(R.color.hot));
+        swaps.setOnClickListener(v -> {
+            show(false);
+            planner.evaluateJavascript("window.plannerSwaps()", null);
+        });
         listBack = tab("Back to list");
         listBack.setTextColor(getColor(R.color.hot));
         listBack.setOnClickListener(v -> go(cur.listBack));
-        tools = new Button[] {useList, addList, next, check, listBack, anyPrice, find, nextSeller, basket, doneBack, nextCard, limit, flip, uk, rules, help};
+        tools = new Button[] {useList, addList, swaps, next, check, listBack, anyPrice, find, nextSeller, basket, doneBack, nextCard, limit, flip, uk, rules, help};
         for (Button b : tools) row.addView(b);
         pause.setTextSize(14); // kept apart from the rest, so it never moves
         top.addView(pause, new LinearLayout.LayoutParams(ViewGroup.LayoutParams.WRAP_CONTENT, dp(44)));
@@ -1083,7 +1093,8 @@ public class MainActivity extends Activity {
         boolean ok = result != null && !result.optString("text").isEmpty();
         if (many) {
             if (ok) {
-                say(t, result.optString("text") + " See the Planner tab.");
+                t.swapLabel = result.optString("swaps");
+                say(t, result.optString("text") + (t.swapLabel.isEmpty() ? " See the Planner tab." : ""));
             } else if (t.retries++ < (slow ? 6 : 2)) {
                 say(t, slow ? "Waiting for the wizard’s results…" : "Reading your basket…");
                 again(t, t.web, 2500); // the results can arrive after the page
